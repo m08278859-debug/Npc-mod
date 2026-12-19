@@ -98,11 +98,13 @@ public class StudioNpcEntity extends PathfinderMob {
     }
 
     public String getDisplayNameText() { return entityData.get(DISPLAY_NAME); }
+
     public void setTask(String value) {
         String safe = clean(value, 512, "");
         entityData.set(TASK, safe);
         behaviorMode = NpcBehaviorEngine.interpret(safe);
     }
+
     public String getTask() { return entityData.get(TASK); }
     public String getSchedule() { return entityData.get(SCHEDULE); }
     public String getScenario() { return entityData.get(SCENARIO); }
@@ -116,10 +118,12 @@ public class StudioNpcEntity extends PathfinderMob {
     }
 
     public String getTexturePath() { return entityData.get(TEXTURE); }
+
     public ResourceLocation getTextureLocation() {
         ResourceLocation id = ResourceLocation.tryParse(getTexturePath());
         return id == null ? ResourceLocation.tryParse(DEFAULT_TEXTURE) : id;
     }
+
     public BehaviorMode getBehaviorMode() { return behaviorMode; }
 
     private static String clean(String value, int max, String fallback) {
@@ -129,7 +133,7 @@ public class StudioNpcEntity extends PathfinderMob {
     }
 
     @Override
-    protected void addAdditionalSaveData(CompoundTag tag) {
+    public void addAdditionalSaveData(CompoundTag tag) {
         super.addAdditionalSaveData(tag);
         tag.putString("NexorDisplayName", getDisplayNameText());
         tag.putString("NexorTask", getTask());
@@ -139,7 +143,7 @@ public class StudioNpcEntity extends PathfinderMob {
     }
 
     @Override
-    protected void readAdditionalSaveData(CompoundTag tag) {
+    public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         setProfile(tag.getString("NexorDisplayName"), tag.getString("NexorTask"),
                 tag.getString("NexorSchedule"), tag.getString("NexorScenario"), tag.getString("NexorTexture"));
@@ -148,23 +152,32 @@ public class StudioNpcEntity extends PathfinderMob {
     private static final class FollowPlayerGoal extends Goal {
         private final StudioNpcEntity npc;
         private Player target;
+
         private FollowPlayerGoal(StudioNpcEntity npc) {
             this.npc = npc;
             setFlags(EnumSet.of(Flag.MOVE));
         }
-        @Override public boolean canUse() {
+
+        @Override
+        public boolean canUse() {
             if (npc.behaviorMode != BehaviorMode.FOLLOW) return false;
             target = npc.level().getNearestPlayer(npc, 16.0D);
             return target != null && target.isAlive() && !target.isSpectator();
         }
-        @Override public boolean canContinueToUse() {
+
+        @Override
+        public boolean canContinueToUse() {
             return npc.behaviorMode == BehaviorMode.FOLLOW && target != null && target.isAlive()
                     && npc.distanceToSqr(target) > 2.25D && npc.distanceToSqr(target) < 400.0D;
         }
-        @Override public void tick() {
+
+        @Override
+        public void tick() {
             if (target != null) npc.getNavigation().moveTo(target, 1.05D);
         }
-        @Override public void stop() {
+
+        @Override
+        public void stop() {
             target = null;
             npc.getNavigation().stop();
         }
@@ -172,14 +185,19 @@ public class StudioNpcEntity extends PathfinderMob {
 
     private static final class ControlledWanderGoal extends WaterAvoidingRandomStrollGoal {
         private final StudioNpcEntity npc;
+
         private ControlledWanderGoal(StudioNpcEntity npc, double speed) {
             super(npc, speed);
             this.npc = npc;
         }
-        @Override public boolean canUse() {
+
+        @Override
+        public boolean canUse() {
             return npc.behaviorMode == BehaviorMode.WANDER && super.canUse();
         }
-        @Override public boolean canContinueToUse() {
+
+        @Override
+        public boolean canContinueToUse() {
             return npc.behaviorMode == BehaviorMode.WANDER && super.canContinueToUse();
         }
     }
