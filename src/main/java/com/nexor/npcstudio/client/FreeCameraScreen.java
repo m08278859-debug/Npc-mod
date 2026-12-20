@@ -9,6 +9,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
@@ -44,7 +45,7 @@ public final class FreeCameraScreen extends Screen {
     private int pathSegment;
     private int pathTick;
     private List<CameraBookmark> pathPoints = List.of();
-    private String status = "Точки кадров сохраняются на этом компьютере.";
+    private String status = "Точки кадров загружаются из данных NPC.";
 
     public FreeCameraScreen(StudioNpcEntity npc, Screen returnScreen) {
         super(Component.literal("NEXOR — СВОБОДНАЯ КАМЕРА"));
@@ -197,11 +198,10 @@ public final class FreeCameraScreen extends Screen {
         }
     }
 
-    private void applyBookmark(CameraBookmark bookmark) {
+    private boolean applyBookmark(CameraBookmark bookmark) {
         boolean reached = moveCameraSafely(bookmark.position);
         applyAngles(bookmark);
-        status = reached ? "Перешли к сохранённому кадру."
-                : "Переход ограничен препятствием: камера остановлена у блока.";
+        return reached;
     }
 
     private void applyAngles(CameraBookmark bookmark) {
@@ -217,8 +217,10 @@ public final class FreeCameraScreen extends Screen {
         Vec3 delta = target.subtract(start);
         if (delta.lengthSqr() < 1.0E-8D) return true;
 
-        Vec3 eyeStart = start.add(0.0D, 1.62D, 0.0D);
-        Vec3 eyeTarget = target.add(0.0D, 1.62D, 0.0D);
+        if (delta.length() > 200.0D) return false;
+        Vec3 eyeOffset = camera.getEyePosition().subtract(camera.position());
+        Vec3 eyeStart = start.add(eyeOffset);
+        Vec3 eyeTarget = target.add(eyeOffset);
         HitResult trace = camera.level().clip(new ClipContext(eyeStart, eyeTarget,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, camera));
         boolean lineBlocked = trace.getType() == HitResult.Type.BLOCK;
@@ -252,7 +254,8 @@ public final class FreeCameraScreen extends Screen {
     }
 
     private boolean cameraCollides(Vec3 feetPosition) {
-        Vec3 eye = feetPosition.add(0.0D, 1.62D, 0.0D);
+        Vec3 eyeOffset = camera.getEyePosition().subtract(camera.position());
+        Vec3 eye = feetPosition.add(eyeOffset);
         AABB viewVolume = new AABB(
                 eye.x - 0.12D, eye.y - 0.12D, eye.z - 0.12D,
                 eye.x + 0.12D, eye.y + 0.12D, eye.z + 0.12D);
@@ -270,8 +273,9 @@ public final class FreeCameraScreen extends Screen {
         if (slot < 0 || slot >= bookmarks.length || bookmarks[slot] == null) return;
         CameraBookmark bookmark = bookmarks[slot];
         stopPath();
-        applyBookmark(bookmark);
-        status = "Перешли к кадру " + (slot + 1) + ".";
+        boolean reached = applyBookmark(bookmark);
+        status = reached ? "Перешли к кадру " + (slot + 1) + "."
+                : "Переход к кадру " + (slot + 1) + " остановлен у препятствия.";
     }
 
     @Override
