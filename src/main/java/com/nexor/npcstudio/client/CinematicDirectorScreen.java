@@ -25,7 +25,7 @@ public class CinematicDirectorScreen extends Screen {
     @Override
     protected void init() {
         int left = (width - 440) / 2;
-        int top = (height - 390) / 2;
+        int top = (height - 450) / 2;
         int col1 = left + 24;
         int col2 = left + 226;
         int w = 190;
@@ -50,8 +50,13 @@ public class CinematicDirectorScreen extends Screen {
         addCue(col1, y + 248, w, "Stop car", "vehicle_stop");
         addCue(col2, y + 248, w, "Exit vehicle", "vehicle_exit");
 
+        addCue(col1, y + 284, w, "GROUP: Hold all actors", "group_hold");
+        addCue(col2, y + 284, w, "GROUP: Release all", "group_release");
+        addCue(col1, y + 312, w, "GROUP: Face director", "group_face");
+        addCue(col2, y + 312, w, "GROUP: Gather here", "group_gather");
+
         addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
-                .bounds(left + 160, top + 364, 120, 20).build());
+                .bounds(left + 160, top + 424, 120, 20).build());
     }
 
     private void addCue(int x, int y, int width, String label, String action) {
@@ -69,7 +74,7 @@ public class CinematicDirectorScreen extends Screen {
         graphics.drawCenteredString(font, "Actor: " + npc.getDisplayNameText(), width / 2, top + 34, 0xA8D8FF);
         graphics.drawString(font, "Performance", left + 24, top + 52, 0xA0D8A0);
         graphics.drawString(font, "Blocking, effects & transport", left + 24, top + 180, 0xA0D8A0);
-        graphics.drawString(font, "Shot: 6 damage, 24-block range, short cooldown.", left + 24, top + 346, 0xAAAAAA);
+        graphics.drawString(font, "Group commands affect studio actors within 24 blocks.", left + 24, top + 408, 0xAAAAAA);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 

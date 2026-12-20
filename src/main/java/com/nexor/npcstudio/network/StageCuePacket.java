@@ -30,6 +30,7 @@ public record StageCuePacket(int entityId, String action) {
     private static final Set<String> ALLOWED = Set.of(
             "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think", "film_aim", "film_shot",
             "vehicle_board", "vehicle_drive_to_look", "vehicle_stop", "vehicle_exit",
+            "group_hold", "group_release", "group_face", "group_gather",
             "hold", "release", "face_director", "walk_to_director", "clap", "marker"
     );
 
@@ -153,6 +154,47 @@ public record StageCuePacket(int entityId, String action) {
         }
     }
 
+
+    private static void applyGroupCue(ServerPlayer director, String action) {
+        var actors = director.serverLevel().getEntitiesOfClass(
+                StudioNpcEntity.class,
+                director.getBoundingBox().inflate(24.0D),
+                actor -> actor.isAlive() && actor.distanceToSqr(director) <= 24.0D * 24.0D
+        );
+
+        int affected = 0;
+        for (StudioNpcEntity actor : actors) {
+            switch (action) {
+                case "group_hold" -> {
+                    actor.setStagePose("idle");
+                    actor.setStageLocked(true);
+                }
+                case "group_release" -> actor.setStageLocked(false);
+                case "group_face" -> {
+                    actor.setStageLocked(false);
+                    actor.lookAt(EntityAnchorArgument.Anchor.EYES, director.getEyePosition());
+                }
+                case "group_gather" -> {
+                    actor.setStageLocked(false);
+                    actor.setStagePose("walk");
+                    actor.getNavigation().moveTo(director, 0.9D);
+                }
+                default -> { }
+            }
+            affected++;
+        }
+
+        String message = switch (action) {
+            case "group_hold" -> "Группа остановлена: ";
+            case "group_release" -> "Группа освобождена: ";
+            case "group_face" -> "Группа повернулась к режиссёру: ";
+            case "group_gather" -> "Актёры собираются у режиссёра: ";
+            default -> "Групповая команда: ";
+        };
+        director.displayClientMessage(
+                net.minecraft.network.chat.Component.literal(message + affected), true);
+    }
+
     public static void handle(StageCuePacket packet, Supplier<NetworkEvent.Context> supplier) {
         NetworkEvent.Context context = supplier.get();
         context.enqueueWork(() -> {
@@ -164,6 +206,11 @@ public record StageCuePacket(int entityId, String action) {
 
             Entity entity = player.serverLevel().getEntity(packet.entityId);
             if (!(entity instanceof StudioNpcEntity npc) || player.distanceToSqr(npc) > 24.0D * 24.0D) return;
+
+            if (packet.action.startsWith("group_")) {
+                applyGroupCue(player, packet.action);
+                return;
+            }
 
             switch (packet.action) {
                 case "pose_idle" -> npc.setStagePose("idle");
