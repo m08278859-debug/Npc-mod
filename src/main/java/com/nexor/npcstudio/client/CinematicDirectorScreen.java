@@ -81,6 +81,10 @@ public class CinematicDirectorScreen extends Screen {
                 if (mc.player != null) mc.setCameraEntity(mc.player);
                 mc.setScreen(null);
             }).bounds(left + 286, top + 160, 258, 22).build());
+
+            addRenderableWidget(Button.builder(Component.literal("СВОБОДНАЯ КАМЕРА — движение, ракурсы и 5 точек кадра"), b ->
+                            Minecraft.getInstance().setScreen(new FreeCameraScreen(npc, this)))
+                    .bounds(left + 16, top + 196, 528, 22).build());
         } else {
             addCueGrid(left, top, new String[][]{
                     {"Группа: замереть", "group_hold"}, {"Группа: отпустить", "group_release"},
