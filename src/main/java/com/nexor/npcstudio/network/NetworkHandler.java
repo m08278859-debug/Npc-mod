@@ -6,7 +6,7 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.simple.SimpleChannel;
 
 public final class NetworkHandler {
-    private static final String VERSION = "2";
+    private static final String VERSION = "3";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation(NexorNpcStudio.MOD_ID, "main"),
             () -> VERSION, VERSION::equals, VERSION::equals);
@@ -20,6 +20,8 @@ public final class NetworkHandler {
                 SaveNpcDataPacket::encode, SaveNpcDataPacket::decode, SaveNpcDataPacket::handle);
         CHANNEL.registerMessage(1, TradeNpcPacket.class,
                 TradeNpcPacket::encode, TradeNpcPacket::decode, TradeNpcPacket::handle);
+        CHANNEL.registerMessage(2, StageCuePacket.class,
+                StageCuePacket::encode, StageCuePacket::decode, StageCuePacket::handle);
         registered = true;
     }
 }
