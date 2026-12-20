@@ -366,10 +366,25 @@ public class StudioNpcEntity extends PathfinderMob {
         entries[slot] = Double.toString(x) + "," + Double.toString(y) + ","
                 + Double.toString(z) + "," + Float.toString(yaw) + "," + Float.toString(pitch);
         entityData.set(CAMERA_MARKS, String.join(";", entries));
+        markCameraDataDirty();
+        return true;
+    }
+
+    /** Clears a saved camera mark on the server. */
+    public boolean clearCameraMark(int slot) {
+        if (level().isClientSide || slot < 0 || slot >= 5) return false;
+        String[] entries = entityData.get(CAMERA_MARKS).split(";", -1);
+        if (entries.length != 5) entries = new String[]{"", "", "", "", ""};
+        entries[slot] = "";
+        entityData.set(CAMERA_MARKS, String.join(";", entries));
+        markCameraDataDirty();
+        return true;
+    }
+
+    private void markCameraDataDirty() {
         if (level().hasChunkAt(blockPosition())) {
             level().getChunkAt(blockPosition()).setUnsaved(true);
         }
-        return true;
     }
 
 

@@ -29,7 +29,8 @@ import java.util.List;
  */
 public final class FreeCameraScreen extends Screen {
     private static final int SLOT_COUNT = 5;
-    private static final int PATH_SEGMENT_TICKS = 60;
+    private static final int MIN_PATH_SEGMENT_TICKS = 20;
+    private static final int MAX_PATH_SEGMENT_TICKS = 200;
 
     private final StudioNpcEntity npc;
     private final Screen returnScreen;
@@ -39,6 +40,9 @@ public final class FreeCameraScreen extends Screen {
     private final CameraAnchor camera;
     private final CameraBookmark[] bookmarks;
     private final List<Button> slotButtons = new ArrayList<>();
+    private int selectedSlot = -1;
+    private int pathSegmentTicks = 60;
+    private boolean loopPath;
     private float speed = 0.35F;
     private boolean restored;
     private boolean pathPlaying;
@@ -119,24 +123,85 @@ public final class FreeCameraScreen extends Screen {
             addRenderableWidget(button);
         }
 
-        addRenderableWidget(Button.builder(Component.literal("▶ Пролёт по точкам (P)"), b -> startPath())
-                .bounds(width / 2 - 166, height - 54, 160, 20).build());
+        int controlsWidth = 110 + 70 + 84 + 26 + 26 + 106 + 20;
+        int x = (width - controlsWidth) / 2;
+        int controlsY = height - 54;
+        addRenderableWidget(Button.builder(Component.literal("▶ Пролёт (P)"), b -> startPath())
+                .bounds(x, controlsY, 110, 20).build());
+        x += 114;
         addRenderableWidget(Button.builder(Component.literal("■ Стоп (O)"), b -> stopPath())
-                .bounds(width / 2 + 6, height - 54, 160, 20).build());
+                .bounds(x, controlsY, 70, 20).build());
+        x += 74;
+        addRenderableWidget(Button.builder(loopLabel(), b -> toggleLoop())
+                .bounds(x, controlsY, 84, 20).build());
+        x += 88;
+        addRenderableWidget(Button.builder(Component.literal("−"), b -> adjustPathDuration(-20))
+                .bounds(x, controlsY, 26, 20).build());
+        x += 30;
+        addRenderableWidget(Button.builder(Component.literal("+"), b -> adjustPathDuration(20))
+                .bounds(x, controlsY, 26, 20).build());
+        x += 30;
+        addRenderableWidget(Button.builder(Component.literal("Удалить кадр"), b -> clearSelectedBookmark())
+                .bounds(x, controlsY, 106, 20).build());
     }
 
     private Component slotLabel(int slot) {
-        return Component.literal("Кадр " + (slot + 1) + (bookmarks[slot] == null ? " +" : " ✓"));
+        return Component.literal((selectedSlot == slot ? "▶ " : "") + "Кадр " + (slot + 1)
+                + (bookmarks[slot] == null ? " +" : " ✓"));
+    }
+
+    private void refreshSlotLabels() {
+        for (int i = 0; i < slotButtons.size(); i++) {
+            slotButtons.get(i).setMessage(slotLabel(i));
+        }
+    }
+
+    private Component loopLabel() {
+        return Component.literal(loopPath ? "Повтор: ВКЛ" : "Повтор: ВЫКЛ");
+    }
+
+    private void toggleLoop() {
+        loopPath = !loopPath;
+        for (var widget : renderables) {
+            if (widget instanceof Button button
+                    && (button.getMessage().getString().startsWith("Повтор:"))) {
+                button.setMessage(loopLabel());
+                break;
+            }
+        }
+        status = loopPath ? "Маршрут будет повторяться по кругу." : "Маршрут выполнится один раз.";
+    }
+
+    private void adjustPathDuration(int delta) {
+        pathSegmentTicks = Math.max(MIN_PATH_SEGMENT_TICKS,
+                Math.min(MAX_PATH_SEGMENT_TICKS, pathSegmentTicks + delta));
+        status = "Длительность участка: " + (pathSegmentTicks / 20) + " сек.";
+    }
+
+    private void clearSelectedBookmark() {
+        if (selectedSlot < 0 || selectedSlot >= SLOT_COUNT || bookmarks[selectedSlot] == null) {
+            status = "Сначала выбери сохранённый кадр.";
+            return;
+        }
+        stopPath();
+        int slot = selectedSlot;
+        bookmarks[slot] = null;
+        NetworkHandler.CHANNEL.sendToServer(new CameraBookmarkPacket(npc.getId(), slot,
+                true, 0.0D, 0.0D, 0.0D, 0.0F, 0.0F));
+        selectedSlot = -1;
+        refreshSlotLabels();
+        status = "Кадр " + (slot + 1) + " отправлен на удаление из данных NPC.";
     }
 
     private void saveBookmark(int slot) {
         stopPath();
         CameraBookmark bookmark = new CameraBookmark(camera.position(), camera.getYRot(), camera.getXRot());
         bookmarks[slot] = bookmark;
+        selectedSlot = slot;
         NetworkHandler.CHANNEL.sendToServer(new CameraBookmarkPacket(npc.getId(), slot,
-                bookmark.position.x, bookmark.position.y, bookmark.position.z,
+                false, bookmark.position.x, bookmark.position.y, bookmark.position.z,
                 bookmark.yaw, bookmark.pitch));
-        if (slot < slotButtons.size()) slotButtons.get(slot).setMessage(slotLabel(slot));
+        refreshSlotLabels();
         status = "Кадр " + (slot + 1) + " отправлен NPC для сохранения в мире.";
     }
 
@@ -172,10 +237,19 @@ public final class FreeCameraScreen extends Screen {
 
     private void tickPath() {
         if (!pathPlaying || pathPoints.size() < 2) return;
+        int nextSegment = pathSegment + 1;
+        if (nextSegment >= pathPoints.size()) {
+            if (!loopPath) {
+                pathPlaying = false;
+                status = "Пролёт завершён.";
+                return;
+            }
+            nextSegment = 0;
+        }
         CameraBookmark from = pathPoints.get(pathSegment);
-        CameraBookmark to = pathPoints.get(pathSegment + 1);
+        CameraBookmark to = pathPoints.get(nextSegment);
         pathTick++;
-        float raw = Math.min(1.0F, pathTick / (float) PATH_SEGMENT_TICKS);
+        float raw = Math.min(1.0F, pathTick / (float) pathSegmentTicks);
         float eased = raw * raw * (3.0F - 2.0F * raw);
         Vec3 position = from.position.lerp(to.position, eased);
         float yaw = from.yaw + wrappedAngleDelta(from.yaw, to.yaw) * eased;
@@ -188,10 +262,10 @@ public final class FreeCameraScreen extends Screen {
         camera.setYRot(yaw);
         camera.setXRot(pitch);
 
-        if (pathTick >= PATH_SEGMENT_TICKS) {
+        if (pathTick >= pathSegmentTicks) {
             pathTick = 0;
-            pathSegment++;
-            if (pathSegment >= pathPoints.size() - 1) {
+            pathSegment = nextSegment;
+            if (!loopPath && pathSegment >= pathPoints.size() - 1) {
                 pathPlaying = false;
                 status = "Пролёт завершён.";
             }
@@ -273,6 +347,8 @@ public final class FreeCameraScreen extends Screen {
         if (slot < 0 || slot >= bookmarks.length || bookmarks[slot] == null) return;
         CameraBookmark bookmark = bookmarks[slot];
         stopPath();
+        selectedSlot = slot;
+        refreshSlotLabels();
         boolean reached = applyBookmark(bookmark);
         status = reached ? "Перешли к кадру " + (slot + 1) + "."
                 : "Переход к кадру " + (slot + 1) + " остановлен у препятствия.";
@@ -358,6 +434,22 @@ public final class FreeCameraScreen extends Screen {
             stopPath();
             return true;
         }
+        if (keyCode == GLFW.GLFW_KEY_L) {
+            toggleLoop();
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+            clearSelectedBookmark();
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_MINUS) {
+            adjustPathDuration(-20);
+            return true;
+        }
+        if (keyCode == GLFW.GLFW_KEY_EQUAL) {
+            adjustPathDuration(20);
+            return true;
+        }
         if (keyCode >= GLFW.GLFW_KEY_1 && keyCode <= GLFW.GLFW_KEY_5) {
             recallBookmark(keyCode - GLFW.GLFW_KEY_1);
             return true;
@@ -374,10 +466,13 @@ public final class FreeCameraScreen extends Screen {
                 16, 30, 0xD8E8FF);
         graphics.drawString(font, "SPACE / SHIFT — вверх-вниз · CTRL — ускорение · колесо — скорость",
                 16, 42, 0xD8E8FF);
-        graphics.drawString(font, "1–5 — кадры · P — плавный пролёт · O — остановить · ESC — выход",
+        graphics.drawString(font, "1–5 — кадры · Backspace — удалить выбранный · P — пролёт · O — стоп",
                 16, 54, 0xA8D8A8);
-        graphics.drawString(font, String.format(java.util.Locale.ROOT, "Скорость: %.2f блок/тик", speed),
+        graphics.drawString(font, "L — повтор · − / = — длительность участка · " 
+                        + (pathSegmentTicks / 20) + " сек. · " + (loopPath ? "по кругу" : "один раз"),
                 16, 68, 0xFFFFFF);
+        graphics.drawString(font, String.format(java.util.Locale.ROOT, "Скорость: %.2f блок/тик", speed),
+                16, 82, 0xFFFFFF);
         graphics.fill(8, height - 62, width - 8, height - 4, 0x99000000);
         graphics.drawString(font, status, 16, height - 69, 0xE0E0E0);
         super.render(graphics, mouseX, mouseY, partialTick);

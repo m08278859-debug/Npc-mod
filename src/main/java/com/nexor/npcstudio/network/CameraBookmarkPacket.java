@@ -10,12 +10,13 @@ import net.minecraftforge.network.NetworkEvent;
 
 import java.util.function.Supplier;
 
-/** Saves a client camera bookmark on the NPC so it persists and synchronizes with the world. */
-public record CameraBookmarkPacket(int entityId, int slot,
+/** Saves or clears a camera bookmark on the NPC. */
+public record CameraBookmarkPacket(int entityId, int slot, boolean clear,
                                    double x, double y, double z, float yaw, float pitch) {
     public static void encode(CameraBookmarkPacket packet, FriendlyByteBuf buffer) {
         buffer.writeVarInt(packet.entityId);
         buffer.writeVarInt(packet.slot);
+        buffer.writeBoolean(packet.clear);
         buffer.writeDouble(packet.x);
         buffer.writeDouble(packet.y);
         buffer.writeDouble(packet.z);
@@ -24,7 +25,7 @@ public record CameraBookmarkPacket(int entityId, int slot,
     }
 
     public static CameraBookmarkPacket decode(FriendlyByteBuf buffer) {
-        return new CameraBookmarkPacket(buffer.readVarInt(), buffer.readVarInt(),
+        return new CameraBookmarkPacket(buffer.readVarInt(), buffer.readVarInt(), buffer.readBoolean(),
                 buffer.readDouble(), buffer.readDouble(), buffer.readDouble(),
                 buffer.readFloat(), buffer.readFloat());
     }
@@ -45,11 +46,14 @@ public record CameraBookmarkPacket(int entityId, int slot,
             if (!(entity instanceof StudioNpcEntity npc)
                     || player.distanceToSqr(npc) > 24.0D * 24.0D) return;
 
-            boolean saved = npc.setCameraMark(packet.slot, packet.x, packet.y, packet.z,
-                    packet.yaw, packet.pitch);
-            player.displayClientMessage(Component.literal(saved
-                    ? "Кадр " + (packet.slot + 1) + " сохранён в NPC и будет доступен в этом мире."
-                    : "Не удалось сохранить кадр: координаты вне допустимых границ мира."), true);
+            boolean saved = packet.clear ? npc.clearCameraMark(packet.slot)
+                    : npc.setCameraMark(packet.slot, packet.x, packet.y, packet.z, packet.yaw, packet.pitch);
+            String message = packet.clear
+                    ? (saved ? "Кадр " + (packet.slot + 1) + " удалён из данных NPC."
+                    : "Не удалось удалить кадр.")
+                    : (saved ? "Кадр " + (packet.slot + 1) + " сохранён в NPC и будет доступен в этом мире."
+                    : "Не удалось сохранить кадр: координаты вне допустимых границ мира.");
+            player.displayClientMessage(Component.literal(message), true);
         });
         context.setPacketHandled(true);
     }
