@@ -3,7 +3,6 @@ package com.nexor.npcstudio.client;
 import com.nexor.npcstudio.entity.StudioNpcEntity;
 import com.nexor.npcstudio.network.NetworkHandler;
 import com.nexor.npcstudio.network.TradeNpcPacket;
-import com.nexor.npcstudio.trade.NpcTradeOffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
@@ -16,7 +15,7 @@ import java.util.List;
 /** Player-facing conversation and trading screen for a configured NPC. */
 public class NpcInteractionScreen extends Screen {
     private final StudioNpcEntity npc;
-    private List<NpcTradeOffer> offers = List.of();
+    private List<String> offerLabels = List.of();
 
     private NpcInteractionScreen(StudioNpcEntity npc) {
         super(Component.literal(npc.getDisplayNameText()));
@@ -29,13 +28,13 @@ public class NpcInteractionScreen extends Screen {
 
     @Override
     protected void init() {
-        offers = npc.getTradeOffers();
+        offerLabels = npc.getTradeOfferLabels();
         int left = (width - 430) / 2;
         int top = (height - 300) / 2;
 
-        for (int i = 0; i < offers.size() && i < 6; i++) {
+        for (int i = 0; i < offerLabels.size() && i < 6; i++) {
             final int offerIndex = i;
-            addRenderableWidget(Button.builder(Component.literal(offers.get(i).displayText()),
+            addRenderableWidget(Button.builder(Component.literal(offerLabels.get(i)),
                             button -> NetworkHandler.CHANNEL.sendToServer(
                                     new TradeNpcPacket(npc.getId(), offerIndex)))
                     .bounds(left + 25, top + 150 + i * 24, 380, 20).build());
@@ -65,7 +64,7 @@ public class NpcInteractionScreen extends Screen {
             if (y > top + 132) break;
         }
 
-        graphics.drawString(font, offers.isEmpty() ? "No trade offers." : "Trade — choose an offer:",
+        graphics.drawString(font, offerLabels.isEmpty() ? "No trade offers." : "Trade — choose an offer:",
                 left + 25, top + 137, 0xA0D8A0);
         super.render(graphics, mouseX, mouseY, partialTick);
     }

@@ -60,6 +60,8 @@ public class StudioNpcEntity extends PathfinderMob {
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> TRADES =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> TRADE_PREVIEW =
+            SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
 
     // Three offers, each represented by two payment slots and one result slot.
     private final SimpleContainer tradeContainer = new SimpleContainer(9) {
@@ -69,6 +71,7 @@ public class StudioNpcEntity extends PathfinderMob {
             if (!StudioNpcEntity.this.level().isClientSide
                     && StudioNpcEntity.this.level().hasChunkAt(StudioNpcEntity.this.blockPosition())) {
                 StudioNpcEntity.this.level().getChunkAt(StudioNpcEntity.this.blockPosition()).setUnsaved(true);
+                StudioNpcEntity.this.syncTradePreview();
             }
         }
     };
@@ -103,6 +106,7 @@ public class StudioNpcEntity extends PathfinderMob {
         entityData.define(ROLE, "actor");
         entityData.define(DIALOGUE, "");
         entityData.define(TRADES, "");
+        entityData.define(TRADE_PREVIEW, "");
     }
 
     @Override
@@ -176,6 +180,27 @@ public class StudioNpcEntity extends PathfinderMob {
     public String getDialogue() { return entityData.get(DIALOGUE); }
     public String getTradesText() { return entityData.get(TRADES); }
     public SimpleContainer getTradeContainer() { return tradeContainer; }
+
+    private void syncTradePreview() {
+        List<String> labels = new ArrayList<>();
+        for (int row = 0; row < 3; row++) {
+            ItemStack first = tradeContainer.getItem(row * 3);
+            ItemStack second = tradeContainer.getItem(row * 3 + 1);
+            ItemStack result = tradeContainer.getItem(row * 3 + 2);
+            if (!first.isEmpty() && !result.isEmpty()) {
+                labels.add(new NpcTradeOffer(first, second, result).displayText());
+            }
+        }
+        entityData.set(TRADE_PREVIEW, String.join("\\n", labels));
+    }
+
+    public List<String> getTradeOfferLabels() {
+        if (level().isClientSide) {
+            String preview = entityData.get(TRADE_PREVIEW);
+            if (!preview.isBlank()) return List.of(preview.split("\\n"));
+        }
+        return getTradeOffers().stream().map(NpcTradeOffer::displayText).toList();
+    }
 
     public List<NpcTradeOffer> getTradeOffers() {
         List<NpcTradeOffer> offers = new ArrayList<>();
