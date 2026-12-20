@@ -11,6 +11,7 @@ import net.minecraft.world.level.ClipContext;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
@@ -44,9 +45,10 @@ public record StageCuePacket(int entityId, String action) {
         Vec3 muzzle = npc.getEyePosition().add(direction.scale(0.48D)).add(0.0D, -0.18D, 0.0D);
         npc.level().playSound(null, npc.blockPosition(), SoundEvents.CROSSBOW_SHOOT,
                 SoundSource.PLAYERS, 0.8F, 0.9F + npc.getRandom().nextFloat() * 0.2F);
-        npc.level().sendParticles(ParticleTypes.FLASH, muzzle.x, muzzle.y, muzzle.z,
+        ServerLevel serverLevel = (ServerLevel) npc.level();
+        serverLevel.sendParticles(ParticleTypes.FLASH, muzzle.x, muzzle.y, muzzle.z,
                 1, 0.02D, 0.02D, 0.02D, 0.0D);
-        npc.level().sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z,
+        serverLevel.sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z,
                 5, 0.04D, 0.04D, 0.04D, 0.01D);
 
         Vec3 end = muzzle.add(direction.scale(24.0D));
@@ -54,9 +56,9 @@ public record StageCuePacket(int entityId, String action) {
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, npc));
         if (hit.getType() == HitResult.Type.BLOCK && hit instanceof BlockHitResult blockHit) {
             Vec3 point = blockHit.getLocation();
-            npc.level().sendParticles(ParticleTypes.CRIT, point.x, point.y, point.z,
+            serverLevel.sendParticles(ParticleTypes.CRIT, point.x, point.y, point.z,
                     8, 0.08D, 0.08D, 0.08D, 0.02D);
-            npc.level().sendParticles(ParticleTypes.SMOKE, point.x, point.y, point.z,
+            serverLevel.sendParticles(ParticleTypes.SMOKE, point.x, point.y, point.z,
                     4, 0.06D, 0.06D, 0.06D, 0.01D);
         }
     }
