@@ -33,7 +33,7 @@ public class NpcEditorScreen extends Screen {
     @Override
     protected void init() {
         int left = (width - 390) / 2;
-        int top = (height - 270) / 2;
+        int top = (height - 300) / 2;
         nameBox = field(left, top, 34, npc.getDisplayNameText(), 48);
         taskBox = field(left, top, 62, npc.getTask(), 512);
         scheduleBox = field(left, top, 90, npc.getSchedule(), 128);
@@ -89,7 +89,7 @@ public class NpcEditorScreen extends Screen {
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderBackground(g);
         int left = (width - 390) / 2;
-        int top = (height - 270) / 2;
+        int top = (height - 300) / 2;
         g.drawCenteredString(font, title, width / 2, top + 10, 0xFFFFFF);
         g.drawString(font, "NPC name", left + 12, top + 40, 0xFFFFFF);
         g.drawString(font, "Task / behavior", left + 12, top + 68, 0xFFFFFF);
@@ -99,8 +99,12 @@ public class NpcEditorScreen extends Screen {
         super.render(g, mouseX, mouseY, partialTick);
         g.drawString(font, libraryStatus, left + 12, top + 202, 0xB8D9FF);
         g.drawString(font, "Texture IDs use namespace:textures/...png", left + 12, top + 213, 0xA0A0A0);
+        g.drawString(font, "Examples: ходи; открывай двери; убивай зомби",
+                left + 12, top + 266, 0xA0D8A0);
+        g.drawString(font, "Attack mode targets hostile Minecraft mobs only.",
+                left + 12, top + 279, 0xA0A0A0);
         g.drawString(font, "Schedule example: 06:00=гуляй; 12:00=стой; 18:00=следуй",
-                left + 12, top + 249, 0xA0D8A0);
+                left + 12, top + 292, 0xA0D8A0);
     }
 
     @Override
