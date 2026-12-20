@@ -24,6 +24,7 @@ public class NpcEditorScreen extends Screen {
     private String libraryStatus = "Texture library not scanned";
     private List<ResourceLocation> entityTextures = List.of();
     private int textureIndex;
+    private String vanillaAppearance;
 
     private NpcEditorScreen(StudioNpcEntity npc) {
         super(Component.literal("NEXOR NPC STUDIO — CHARACTER EDITOR"));
@@ -52,14 +53,23 @@ public class NpcEditorScreen extends Screen {
         scheduleBox = field(left, top, 164, npc.getSchedule(), 128);
         scenarioBox = field(left, top, 190, npc.getScenario(), 2048);
         textureBox = field(left, top, 216, npc.getTexturePath(), 256);
+        vanillaAppearance = npc.getVanillaAppearance();
 
-        addRenderableWidget(Button.builder(Component.literal("Сканировать текстуры"), b -> scanTextures())
-                .bounds(left + 25, top + 246, 150, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Следующая текстура"), b -> nextTexture())
-                .bounds(left + 185, top + 246, 150, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Сканировать"), b -> scanTextures())
+                .bounds(left + 10, top + 246, 120, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Следующая"), b -> nextTexture())
+                .bounds(left + 140, top + 246, 120, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Ванильный моб"), b ->
+                        VanillaMobPickerScreen.open(this, vanillaAppearance, selected -> {
+                            vanillaAppearance = selected;
+                            libraryStatus = selected.isBlank()
+                                    ? "Обычная модель NPC"
+                                    : "Ванильный облик выбран: " + selected;
+                        }))
+                .bounds(left + 270, top + 246, 120, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Подключить моды"), b ->
                         ModIntegrationScreen.open(npc, this))
-                .bounds(left + 345, top + 246, 175, 20).build());
+                .bounds(left + 400, top + 246, 130, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Сценарий"), b ->
                         SceneTimelineScreen.openFromEditor(npc, this))
                 .bounds(left + 22, top + 278, 125, 20).build());
@@ -111,7 +121,7 @@ public class NpcEditorScreen extends Screen {
         NetworkHandler.CHANNEL.sendToServer(new SaveNpcDataPacket(
                 npc.getId(), nameBox.getValue(), taskBox.getValue(), scheduleBox.getValue(),
                 scenarioBox.getValue(), textureBox.getValue(), roleBox.getValue(),
-                dialogueBox.getValue(), tradesBox.getValue()));
+                dialogueBox.getValue(), tradesBox.getValue(), vanillaAppearance));
         onClose();
     }
 
@@ -132,10 +142,12 @@ public class NpcEditorScreen extends Screen {
         g.drawString(font, "Skin / texture ID", left + 12, top + 222, 0xFFFFFF);
         super.render(g, mouseX, mouseY, partialTick);
         g.drawString(font, libraryStatus, left + 12, top + 274, 0xB8D9FF);
-        g.drawString(font, "Типы: обычный, жертва, злодей, герой, помощники, добрый/злой", left + 12, top + 310, 0xA0D8A0);
-        g.drawString(font, "Также: под прикрытием, предатель, агент, детектив, свидетель и другие", left + 12, top + 324, 0xA0D8A0);
-        g.drawString(font, "Роль не ограничивает сценарий, задачи или реплики персонажа.", left + 12, top + 338, 0xA0D8A0);
-        g.drawString(font, "Кнопка «Сценарий съёмки» открывает личный сценарий этого NPC.", left + 12, top + 352, 0xA0D8A0);
+        g.drawString(font, "Внешний вид: " + (vanillaAppearance == null || vanillaAppearance.isBlank()
+                ? "модель NEXOR NPC" : vanillaAppearance), left + 12, top + 296, 0xA8D8FF);
+        g.drawString(font, "Типы: обычный, жертва, злодей, герой, помощники, добрый/злой", left + 12, top + 318, 0xA0D8A0);
+        g.drawString(font, "Также: под прикрытием, предатель, агент, детектив, свидетель и другие", left + 12, top + 332, 0xA0D8A0);
+        g.drawString(font, "Роль не ограничивает сценарий, задачи или реплики персонажа.", left + 12, top + 346, 0xA0D8A0);
+        g.drawString(font, "Ванильный облик меняет модель и стандартную текстуру моба.", left + 12, top + 360, 0xA0D8A0);
     }
 
     @Override

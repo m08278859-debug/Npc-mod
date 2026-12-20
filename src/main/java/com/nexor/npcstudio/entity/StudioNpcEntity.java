@@ -8,6 +8,7 @@ import com.nexor.npcstudio.registry.ModEntities;
 import com.nexor.npcstudio.registry.ModItems;
 import com.nexor.npcstudio.trade.NpcTradeOffer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -20,6 +21,9 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -80,6 +84,8 @@ public class StudioNpcEntity extends PathfinderMob {
     private static final EntityDataAccessor<String> SCENE_TIMELINE =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> CONNECTED_MODS =
+            SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> VANILLA_APPEARANCE =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final Set<String> TIMELINE_ACTIONS = Set.of(
             "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think",
@@ -150,6 +156,7 @@ public class StudioNpcEntity extends PathfinderMob {
         entityData.define(STAGE_LOCKED, false);
         entityData.define(SCENE_TIMELINE, "");
         entityData.define(CONNECTED_MODS, "");
+        entityData.define(VANILLA_APPEARANCE, "");
     }
 
     @Override
@@ -224,6 +231,43 @@ public class StudioNpcEntity extends PathfinderMob {
         entityData.set(ROLE, safe.isBlank() ? "actor" : safe);
     }
     public String getRole() { return entityData.get(ROLE); }
+
+    /** Empty means the built-in NEXOR actor model; otherwise a vanilla mob is rendered as a visual disguise. */
+    public String getVanillaAppearance() { return entityData.get(VANILLA_APPEARANCE); }
+
+    public void setVanillaAppearance(String value) {
+        String raw = value == null ? "" : value.trim();
+        if (raw.isEmpty()) {
+            entityData.set(VANILLA_APPEARANCE, "");
+            refreshDimensions();
+            return;
+        }
+        ResourceLocation id = ResourceLocation.tryParse(raw);
+        if (id == null || !"minecraft".equals(id.getNamespace())) return;
+        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
+        if (type == null || type.getCategory() == MobCategory.MISC) return;
+        entityData.set(VANILLA_APPEARANCE, id.toString());
+        refreshDimensions();
+    }
+
+    public EntityType<?> getVanillaAppearanceType() {
+        ResourceLocation id = ResourceLocation.tryParse(getVanillaAppearance());
+        if (id == null || !"minecraft".equals(id.getNamespace())) return null;
+        EntityType<?> type = BuiltInRegistries.ENTITY_TYPE.getOptional(id).orElse(null);
+        return type != null && type.getCategory() != MobCategory.MISC ? type : null;
+    }
+
+    @Override
+    public EntityDimensions getDimensions(Pose pose) {
+        EntityType<?> disguise = getVanillaAppearanceType();
+        return disguise == null ? super.getDimensions(pose) : disguise.getDimensions();
+    }
+
+    @Override
+    public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
+        super.onSyncedDataUpdated(key);
+        if (VANILLA_APPEARANCE.equals(key)) refreshDimensions();
+    }
 
     /** Namespaces explicitly linked to this actor through the in-game mod browser. */
     public Set<String> getConnectedModIds() {
@@ -644,6 +688,7 @@ public class StudioNpcEntity extends PathfinderMob {
         tag.putBoolean("NexorStageLocked", isStageLocked());
         tag.putString("NexorSceneTimeline", getSceneTimeline());
         tag.putString("NexorConnectedMods", String.join(";", getConnectedModIds()));
+        tag.putString("NexorVanillaAppearance", getVanillaAppearance());
         for (int i = 0; i < tradeContainer.getContainerSize(); i++) {
             tag.put("NexorTradeSlot" + i, tradeContainer.getItem(i).save(new CompoundTag()));
         }
@@ -657,6 +702,7 @@ public class StudioNpcEntity extends PathfinderMob {
         for (String namespace : tag.getString("NexorConnectedMods").split(";")) {
             setModConnected(namespace, true);
         }
+        setVanillaAppearance(tag.getString("NexorVanillaAppearance"));
         setProfile(tag.getString("NexorDisplayName"), tag.getString("NexorTask"),
                 tag.getString("NexorSchedule"), tag.getString("NexorScenario"),
                 tag.getString("NexorTexture"), tag.getString("NexorRole"),

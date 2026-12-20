@@ -1,16 +1,27 @@
 package com.nexor.npcstudio.client;
 
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.nexor.npcstudio.entity.StudioNpcEntity;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.VillagerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.MobRenderer;
+import net.minecraft.client.renderer.entity.layers.RenderLayer;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+
+import java.util.HashMap;
+import java.util.Map;
 
 public class StudioNpcRenderer extends MobRenderer<StudioNpcEntity, StudioNpcRenderer.CinematicVillagerModel> {
     public StudioNpcRenderer(EntityRendererProvider.Context context) {
         super(context, new CinematicVillagerModel(context.bakeLayer(ModelLayers.VILLAGER)), 0.5F);
+        addLayer(new VanillaMobDisguiseLayer(this));
     }
 
     @Override
@@ -90,6 +101,53 @@ public class StudioNpcRenderer extends MobRenderer<StudioNpcEntity, StudioNpcRen
                 }
                 default -> { }
             }
+            boolean defaultModelVisible = entity.getVanillaAppearance().isBlank();
+            root().getAllParts().forEach(part -> part.visible = defaultModelVisible);
+        }
+    }
+
+    /** Renders a non-spawned client-side proxy through Minecraft's own renderer for the chosen mob. */
+    private static final class VanillaMobDisguiseLayer
+            extends RenderLayer<StudioNpcEntity, CinematicVillagerModel> {
+        private record CachedProxy(ResourceLocation typeId, Entity entity) { }
+        private final Map<Integer, CachedProxy> proxies = new HashMap<>();
+
+        private VanillaMobDisguiseLayer(StudioNpcRenderer renderer) {
+            super(renderer);
+        }
+
+        @Override
+        public void render(PoseStack poseStack, MultiBufferSource buffer, int packedLight,
+                           StudioNpcEntity npc, float limbSwing, float limbSwingAmount,
+                           float partialTick, float ageInTicks, float netHeadYaw, float headPitch) {
+            EntityType<?> type = npc.getVanillaAppearanceType();
+            if (type == null) return;
+            ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(type);
+            if (id == null) return;
+
+            CachedProxy cached = proxies.get(npc.getId());
+            if (cached == null || !cached.typeId().equals(id)) {
+                Entity proxy = type.create(npc.level());
+                if (proxy == null) {
+                    proxies.remove(npc.getId());
+                    return;
+                }
+                cached = new CachedProxy(id, proxy);
+                proxies.put(npc.getId(), cached);
+            }
+
+            Entity proxy = cached.entity();
+            proxy.setPos(npc.getX(), npc.getY(), npc.getZ());
+            proxy.setYRot(npc.getYRot());
+            proxy.setXRot(npc.getXRot());
+            proxy.yRotO = npc.yRotO;
+            proxy.xRotO = npc.xRotO;
+            proxy.tickCount = npc.tickCount;
+            proxy.setDeltaMovement(npc.getDeltaMovement());
+
+            Minecraft.getInstance().getEntityRenderDispatcher().render(
+                    proxy, 0.0D, 0.0D, 0.0D, npc.getYRot(), partialTick,
+                    poseStack, buffer, packedLight);
         }
     }
 }

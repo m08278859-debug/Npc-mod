@@ -18,19 +18,22 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Browser for already-loaded mods that expose safe NPC textures or transport entities. */
+/** Browser for every mod already loaded by this Forge instance. */
 public class ModIntegrationScreen extends Screen {
     private enum Filter {
-        ALL("Все совместимые"),
+        ALL("Все моды"),
         TEXTURES("Текстуры"),
-        VEHICLES("Транспорт");
+        VEHICLES("Транспорт"),
+        ENTITIES("Сущности"),
+        ITEMS("Предметы");
 
         private final String label;
         Filter(String label) { this.label = label; }
         Filter next() { return values()[(ordinal() + 1) % values().length]; }
     }
 
-    private record ModEntry(String namespace, String name, int entityTextures, int vehicles) { }
+    private record ModEntry(String namespace, String name, int entityTextures,
+                            int entities, int vehicles, int items) { }
 
     private final StudioNpcEntity npc;
     private final Screen parent;
@@ -38,7 +41,7 @@ public class ModIntegrationScreen extends Screen {
     private Filter filter = Filter.ALL;
     private int page;
     private String selectedNamespace = "";
-    private String status = "Список сформирован из уже загруженных модов.";
+    private String status = "Список включает все моды, загруженные в текущий Minecraft.";
 
     private ModIntegrationScreen(StudioNpcEntity npc, Screen parent) {
         super(Component.literal("NEXOR — ПОДКЛЮЧЕНИЕ МОДОВ"));
@@ -59,22 +62,28 @@ public class ModIntegrationScreen extends Screen {
                         && id.getPath().endsWith(".png"))
                 .keySet().forEach(id -> entityTextures.merge(id.getNamespace(), 1, Integer::sum));
 
+        Map<String, Integer> entities = new HashMap<>();
         Map<String, Integer> vehicles = new HashMap<>();
         for (ResourceLocation id : BuiltInRegistries.ENTITY_TYPE.keySet()) {
+            entities.merge(id.getNamespace(), 1, Integer::sum);
             String path = id.getPath().toLowerCase(java.util.Locale.ROOT);
             if (isVehiclePath(path)) vehicles.merge(id.getNamespace(), 1, Integer::sum);
+        }
+
+        Map<String, Integer> items = new HashMap<>();
+        for (ResourceLocation id : BuiltInRegistries.ITEM.keySet()) {
+            items.merge(id.getNamespace(), 1, Integer::sum);
         }
 
         List<ModEntry> entries = new ArrayList<>();
         ModList.get().getMods().forEach(info -> {
             String namespace = info.getNamespace();
             if (namespace == null || namespace.equals("minecraft") || namespace.equals("forge")) return;
-            int textures = entityTextures.getOrDefault(namespace, 0);
-            int vehicleCount = vehicles.getOrDefault(namespace, 0);
-            // Only mods with content that can safely be attached to a character appear here.
-            if (textures > 0 || vehicleCount > 0) {
-                entries.add(new ModEntry(namespace, info.getDisplayName(), textures, vehicleCount));
-            }
+            entries.add(new ModEntry(namespace, info.getDisplayName(),
+                    entityTextures.getOrDefault(namespace, 0),
+                    entities.getOrDefault(namespace, 0),
+                    vehicles.getOrDefault(namespace, 0),
+                    items.getOrDefault(namespace, 0)));
         });
         entries.sort(Comparator.comparing(ModEntry::name, String.CASE_INSENSITIVE_ORDER));
         return List.copyOf(entries);
@@ -93,6 +102,8 @@ public class ModIntegrationScreen extends Screen {
             case ALL -> true;
             case TEXTURES -> entry.entityTextures() > 0;
             case VEHICLES -> entry.vehicles() > 0;
+            case ENTITIES -> entry.entities() > 0;
+            case ITEMS -> entry.items() > 0;
         }).toList();
     }
 
@@ -107,11 +118,11 @@ public class ModIntegrationScreen extends Screen {
             rebuildWidgets();
         }).bounds(left + 20, top + 34, 190, 20).build());
 
-        addRenderableWidget(Button.builder(Component.literal("←"), b -> {
+        addRenderableWidget(Button.builder(Component.literal("←"), button -> {
             page = Math.max(0, page - 1);
             rebuildWidgets();
         }).bounds(left + 500, top + 34, 42, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("→"), b -> {
+        addRenderableWidget(Button.builder(Component.literal("→"), button -> {
             int pages = Math.max(1, (filteredMods().size() + 5) / 6);
             page = Math.min(pages - 1, page + 1);
             rebuildWidgets();
@@ -125,29 +136,31 @@ public class ModIntegrationScreen extends Screen {
             ModEntry entry = visible.get(i);
             boolean connected = npc.isModConnected(entry.namespace());
             String marker = connected ? "  [ПОДКЛЮЧЁН]" : "";
-            String label = entry.name() + "  (" + entry.namespace() + ")"
-                    + "  Текстуры: " + entry.entityTextures()
-                    + "  Транспорт: " + entry.vehicles() + marker;
-            addRenderableWidget(Button.builder(Component.literal(label), b -> {
+            String label = entry.name() + " (" + entry.namespace() + ")"
+                    + "  Т:" + entry.entityTextures()
+                    + "  С:" + entry.entities()
+                    + "  А:" + entry.vehicles()
+                    + "  П:" + entry.items() + marker;
+            addRenderableWidget(Button.builder(Component.literal(label), button -> {
                 selectedNamespace = entry.namespace();
                 status = "Выбран мод: " + entry.name();
                 rebuildWidgets();
             }).bounds(left + 20, top + 62 + (i - start) * 25, 580, 22).build());
         }
 
-        ModEntry selected = visible.stream().filter(e -> e.namespace().equals(selectedNamespace))
+        ModEntry selected = visible.stream().filter(entry -> entry.namespace().equals(selectedNamespace))
                 .findFirst().orElse(null);
         String selectedName = selected == null ? selectedNamespace : selected.name();
         addRenderableWidget(Button.builder(Component.literal(
                         npc.isModConnected(selectedNamespace) ? "Отключить выбранный мод" : "Подключить выбранный мод"),
-                b -> {
+                button -> {
                     if (selectedNamespace.isBlank() || selected == null) return;
                     NetworkHandler.CHANNEL.sendToServer(new ConnectNpcModPacket(
                             npc.getId(), selectedNamespace, !npc.isModConnected(selectedNamespace)));
-                    status = "Команда подключения отправлена для " + selectedName;
+                    status = "Запрос отправлен: " + selectedName;
                 }).bounds(left + 20, top + 228, 250, 22).build());
 
-        addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose())
+        addRenderableWidget(Button.builder(Component.literal("Назад"), button -> onClose())
                 .bounds(left + 490, top + 328, 110, 22).build());
     }
 
@@ -159,14 +172,16 @@ public class ModIntegrationScreen extends Screen {
         graphics.drawCenteredString(font, title, width / 2, top + 12, 0xFFFFFF);
         List<ModEntry> visible = filteredMods();
         int pages = Math.max(1, (visible.size() + 5) / 6);
-        graphics.drawString(font, "Найдено совместимых модов: " + visible.size()
+        graphics.drawString(font, "Загружено модов: " + allMods.size()
+                + "   Найдено в категории: " + visible.size()
                 + "   Страница " + (page + 1) + "/" + pages, left + 20, top + 58, 0xB8D9FF);
         graphics.drawString(font, selectedNamespace.isBlank()
                 ? "Выбери мод из списка." : "Выбран: " + selectedNamespace,
                 left + 20, top + 208, 0xA0D8A0);
-        graphics.drawString(font, "Подключение сохраняется только у этого NPC.", left + 20, top + 258, 0xAAAAAA);
+        graphics.drawString(font, "Т — текстуры, С — сущности, А — транспорт, П — предметы.",
+                left + 20, top + 258, 0xAAAAAA);
         graphics.drawString(font, status, left + 20, top + 280, 0xE0E0E0);
-        graphics.drawString(font, "Моды должны быть установлены у клиента и на сервере.", left + 20, top + 300, 0xAAAAAA);
+        graphics.drawString(font, "Подключение сохраняется отдельно для этого NPC.", left + 20, top + 300, 0xAAAAAA);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
