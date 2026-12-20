@@ -22,6 +22,7 @@ import net.minecraft.sounds.SoundSource;
 
 import net.minecraftforge.network.NetworkEvent;
 
+import java.util.Locale;
 import java.util.Set;
 import java.util.function.Supplier;
 
@@ -31,7 +32,10 @@ public record StageCuePacket(int entityId, String action) {
             "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think", "film_aim", "film_shot",
             "vehicle_board", "vehicle_drive_to_look", "vehicle_stop", "vehicle_exit",
             "group_hold", "group_release", "group_face", "group_gather",
-            "hold", "release", "face_director", "walk_to_director", "clap", "marker"
+            "group_pose_idle", "group_pose_talk", "group_pose_wave", "group_pose_surprised",
+            "group_mark_position", "group_return_to_mark",
+            "hold", "release", "face_director", "walk_to_director", "clap", "marker",
+            "mark_position", "return_to_mark", "take_start", "take_end"
     );
 
     public static void encode(StageCuePacket packet, net.minecraft.network.FriendlyByteBuf buffer) {
@@ -181,6 +185,17 @@ public record StageCuePacket(int entityId, String action) {
                     actor.setStagePose("walk");
                     actor.getNavigation().moveTo(director, 0.9D);
                 }
+                case "group_pose_idle" -> actor.setStagePose("idle");
+                case "group_pose_talk" -> actor.setStagePose("talk");
+                case "group_pose_wave" -> actor.setStagePose("wave");
+                case "group_pose_surprised" -> actor.setStagePose("surprised");
+                case "group_mark_position" -> {
+                    actor.saveSceneMark();
+                    director.serverLevel().sendParticles(ParticleTypes.HAPPY_VILLAGER,
+                            actor.getX(), actor.getY() + 1.4D, actor.getZ(),
+                            5, 0.25D, 0.35D, 0.25D, 0.0D);
+                }
+                case "group_return_to_mark" -> actor.returnToSceneMark();
                 default -> { }
             }
             affected++;
@@ -191,10 +206,47 @@ public record StageCuePacket(int entityId, String action) {
             case "group_release" -> "Группа освобождена: ";
             case "group_face" -> "Группа повернулась к режиссёру: ";
             case "group_gather" -> "Актёры собираются у режиссёра: ";
+            case "group_pose_idle", "group_pose_talk", "group_pose_wave", "group_pose_surprised" -> "Поза назначена актёрам: ";
+            case "group_mark_position" -> "Метки сохранены актёрам: ";
+            case "group_return_to_mark" -> "Актёры возвращаются на метки: ";
             default -> "Групповая команда: ";
         };
         director.displayClientMessage(
                 net.minecraft.network.chat.Component.literal(message + affected), true);
+    }
+
+    private static void startTake(ServerPlayer player) {
+        var data = player.getPersistentData();
+        if (data.getBoolean("NexorFilmTakeActive")) {
+            player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                    "Дубль уже идёт. Заверши его перед следующим."), true);
+            return;
+        }
+        int takeNumber = data.getInt("NexorFilmTakeNumber") + 1;
+        data.putInt("NexorFilmTakeNumber", takeNumber);
+        data.putLong("NexorFilmTakeStart", player.serverLevel().getGameTime());
+        data.putBoolean("NexorFilmTakeActive", true);
+        player.serverLevel().playSound(null, player.blockPosition(), SoundEvents.WOODEN_BUTTON_CLICK_ON,
+                SoundSource.PLAYERS, 1.0F, 0.72F);
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                "Дубль №" + takeNumber + " начат. Это счётчик дублей, не запись видео."), false);
+    }
+
+    private static void endTake(ServerPlayer player) {
+        var data = player.getPersistentData();
+        if (!data.getBoolean("NexorFilmTakeActive")) {
+            player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                    "Сначала начни дубль."), true);
+            return;
+        }
+        long elapsed = Math.max(0L, player.serverLevel().getGameTime() - data.getLong("NexorFilmTakeStart"));
+        int takeNumber = data.getInt("NexorFilmTakeNumber");
+        data.putBoolean("NexorFilmTakeActive", false);
+        player.serverLevel().playSound(null, player.blockPosition(), SoundEvents.WOODEN_BUTTON_CLICK_ON,
+                SoundSource.PLAYERS, 1.0F, 0.92F);
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                "Дубль №" + takeNumber + " завершён · " +
+                        String.format(Locale.ROOT, "%.1f", elapsed / 20.0D) + " сек. игрового времени."), false);
     }
 
     public static void handle(StageCuePacket packet, Supplier<NetworkEvent.Context> supplier) {
@@ -243,6 +295,19 @@ public record StageCuePacket(int entityId, String action) {
                 }
                 case "clap" -> player.serverLevel().playSound(null, npc.blockPosition(),
                         SoundEvents.WOODEN_BUTTON_CLICK_ON, SoundSource.PLAYERS, 1.0F, 0.72F);
+                case "mark_position" -> {
+                    npc.saveSceneMark();
+                    player.serverLevel().sendParticles(ParticleTypes.HAPPY_VILLAGER,
+                            npc.getX(), npc.getY() + 1.4D, npc.getZ(), 8, 0.35D, 0.45D, 0.35D, 0.0D);
+                    player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                            "Сценическая метка сохранена для " + npc.getDisplayNameText()), true);
+                }
+                case "return_to_mark" -> player.displayClientMessage(
+                        net.minecraft.network.chat.Component.literal(npc.returnToSceneMark()
+                                ? "Актёр возвращается на свою метку."
+                                : "У этого актёра ещё нет сохранённой метки."), true);
+                case "take_start" -> startTake(player);
+                case "take_end" -> endTake(player);
                 case "marker" -> player.serverLevel().sendParticles(ParticleTypes.HAPPY_VILLAGER,
                         npc.getX(), npc.getY() + 1.4D, npc.getZ(), 8, 0.35D, 0.45D, 0.35D, 0.0D);
                 default -> { }

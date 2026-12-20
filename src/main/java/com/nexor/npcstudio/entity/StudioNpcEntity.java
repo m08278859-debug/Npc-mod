@@ -90,7 +90,8 @@ public class StudioNpcEntity extends PathfinderMob {
     private static final Set<String> TIMELINE_ACTIONS = Set.of(
             "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think",
             "pose_angry", "pose_sad", "pose_laugh", "pose_nod", "pose_shrug", "pose_hands_up",
-            "hold", "release", "clap", "marker", "jump", "walk_to_director"
+            "hold", "release", "clap", "marker", "jump", "walk_to_director",
+            "mark_position", "return_to_mark"
     );
 
     private static final Pattern TIMELINE_RELATIVE_TIME = Pattern.compile(
@@ -122,6 +123,7 @@ public class StudioNpcEntity extends PathfinderMob {
     private int sceneTimelineIndex;
     private List<TimelineCue> sceneTimelineCues = List.of();
     private Vec3 sceneTimelineDestination;
+    private Vec3 sceneMarkPosition;
 
     public StudioNpcEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -317,6 +319,29 @@ public class StudioNpcEntity extends PathfinderMob {
         if (locked) getNavigation().stop();
     }
 
+    /** Stores this actor's blocking position for repeatable takes. */
+    public boolean saveSceneMark() {
+        if (level().isClientSide) return false;
+        sceneMarkPosition = position();
+        if (level().hasChunkAt(blockPosition())) {
+            level().getChunkAt(blockPosition()).setUnsaved(true);
+        }
+        return true;
+    }
+
+    /** Sends this actor back to its saved blocking mark. */
+    public boolean returnToSceneMark() {
+        if (level().isClientSide || sceneMarkPosition == null) return false;
+        setStageLocked(false);
+        setStagePose("walk");
+        return getNavigation().moveTo(sceneMarkPosition.x, sceneMarkPosition.y,
+                sceneMarkPosition.z, 0.9D);
+    }
+
+    public boolean hasSceneMark() {
+        return sceneMarkPosition != null;
+    }
+
 
     /** Starts a generic cinematic driver fallback for rideable mod entities. */
     public boolean startVehicleDriveTo(Vec3 target) {
@@ -461,6 +486,8 @@ public class StudioNpcEntity extends PathfinderMob {
             case "jump" -> getJumpControl().jump();
             case "clap" -> level().playSound(null, blockPosition(),
                     SoundEvents.WOODEN_BUTTON_CLICK_ON, SoundSource.PLAYERS, 1.0F, 0.72F);
+            case "mark_position" -> saveSceneMark();
+            case "return_to_mark" -> returnToSceneMark();
             case "marker" -> {
                 if (level() instanceof ServerLevel serverLevel) {
                     serverLevel.sendParticles(ParticleTypes.HAPPY_VILLAGER,
@@ -539,6 +566,10 @@ public class StudioNpcEntity extends PathfinderMob {
                 || value.contains("подойти к режисс") || value.contains("выйти к режисс")) return "walk_to_director";
         if (value.contains("прыг")) return "jump";
         if (value.contains("хлопуш") || value.contains("сигнал дубля") || value.contains("хлопни")) return "clap";
+        if (value.contains("метк") && (value.contains("вернись") || value.contains("возвращ")
+                || value.contains("иди на") || value.contains("подойди"))) return "return_to_mark";
+        if (value.contains("метк") && (value.contains("сохрани") || value.contains("запомни")
+                || value.contains("поставь"))) return "mark_position";
         if (value.contains("поставь метку") || value.contains("отметь место") || value.contains("метка")) return "marker";
         if (value.contains("руки вверх") || value.contains("подними руки") || value.contains("поднимает руки")) return "pose_hands_up";
         if (value.contains("пожим") || value.contains("пожать плеч")) return "pose_shrug";
@@ -689,6 +720,12 @@ public class StudioNpcEntity extends PathfinderMob {
         tag.putString("NexorSceneTimeline", getSceneTimeline());
         tag.putString("NexorConnectedMods", String.join(";", getConnectedModIds()));
         tag.putString("NexorVanillaAppearance", getVanillaAppearance());
+        tag.putBoolean("NexorHasSceneMark", sceneMarkPosition != null);
+        if (sceneMarkPosition != null) {
+            tag.putDouble("NexorSceneMarkX", sceneMarkPosition.x);
+            tag.putDouble("NexorSceneMarkY", sceneMarkPosition.y);
+            tag.putDouble("NexorSceneMarkZ", sceneMarkPosition.z);
+        }
         for (int i = 0; i < tradeContainer.getContainerSize(); i++) {
             tag.put("NexorTradeSlot" + i, tradeContainer.getItem(i).save(new CompoundTag()));
         }
@@ -698,6 +735,10 @@ public class StudioNpcEntity extends PathfinderMob {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         setSceneTimeline(tag.getString("NexorSceneTimeline"));
+        sceneMarkPosition = tag.getBoolean("NexorHasSceneMark")
+                ? new Vec3(tag.getDouble("NexorSceneMarkX"),
+                        tag.getDouble("NexorSceneMarkY"), tag.getDouble("NexorSceneMarkZ"))
+                : null;
         entityData.set(CONNECTED_MODS, "");
         for (String namespace : tag.getString("NexorConnectedMods").split(";")) {
             setModConnected(namespace, true);

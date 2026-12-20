@@ -9,59 +9,108 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** A compact offline director panel for actor blocking and non-violent performance cues. */
+/** Compact production panel for actor direction, takes and set management. */
 public class CinematicDirectorScreen extends Screen {
-    private final StudioNpcEntity npc;
+    private static final int PANEL_WIDTH = 560;
+    private static final int PANEL_HEIGHT = 340;
 
-    private CinematicDirectorScreen(StudioNpcEntity npc) {
+    private final StudioNpcEntity npc;
+    private final int tab;
+
+    private CinematicDirectorScreen(StudioNpcEntity npc, int tab) {
         super(Component.literal("NEXOR — CINEMATIC DIRECTOR"));
         this.npc = npc;
+        this.tab = tab;
     }
 
     public static void open(StudioNpcEntity npc) {
-        Minecraft.getInstance().setScreen(new CinematicDirectorScreen(npc));
+        Minecraft.getInstance().setScreen(new CinematicDirectorScreen(npc, 0));
+    }
+
+    private void openTab(int nextTab) {
+        Minecraft.getInstance().setScreen(new CinematicDirectorScreen(npc, nextTab));
     }
 
     @Override
     protected void init() {
-        int left = (width - 440) / 2;
-        int top = (height - 450) / 2;
-        int col1 = left + 24;
-        int col2 = left + 226;
-        int w = 190;
-        int y = top + 64;
+        int left = (width - PANEL_WIDTH) / 2;
+        int top = (height - PANEL_HEIGHT) / 2;
 
-        addCue(col1, y, w, "Neutral pose", "pose_idle");
-        addCue(col2, y, w, "Talking", "pose_talk");
-        addCue(col1, y + 28, w, "Point / indicate", "pose_point");
-        addCue(col2, y + 28, w, "Surprised", "pose_surprised");
-        addCue(col1, y + 56, w, "Wave hello", "pose_wave");
-        addCue(col2, y + 56, w, "Thinking", "pose_think");
-        addCue(col1, y + 96, w, "HOLD — freeze actor", "hold");
-        addCue(col2, y + 96, w, "Release actor", "release");
-        addCue(col1, y + 124, w, "Face the camera", "face_director");
-        addCue(col2, y + 124, w, "Walk to director", "walk_to_director");
-        addCue(col1, y + 164, w, "CLAP — take cue", "clap");
-        addCue(col2, y + 164, w, "Mark actor position", "marker");
-        addCue(col1, y + 192, w, "Cinematic aim", "film_aim");
-        addCue(col2, y + 192, w, "Film shot — real damage", "film_shot");
-        addCue(col1, y + 220, w, "Board nearby mod car", "vehicle_board");
-        addCue(col2, y + 220, w, "Drive to crosshair point", "vehicle_drive_to_look");
-        addCue(col1, y + 248, w, "Stop car", "vehicle_stop");
-        addCue(col2, y + 248, w, "Exit vehicle", "vehicle_exit");
+        addRenderableWidget(Button.builder(Component.literal("Актёр / позы"), b -> openTab(0))
+                .bounds(left + 16, top + 42, 168, 22).build());
+        addRenderableWidget(Button.builder(Component.literal("Съёмка / дубли"), b -> openTab(1))
+                .bounds(left + 194, top + 42, 168, 22).build());
+        addRenderableWidget(Button.builder(Component.literal("Группа / транспорт"), b -> openTab(2))
+                .bounds(left + 372, top + 42, 172, 22).build());
 
-        addCue(col1, y + 284, w, "GROUP: Hold all actors", "group_hold");
-        addCue(col2, y + 284, w, "GROUP: Release all", "group_release");
-        addCue(col1, y + 312, w, "GROUP: Face director", "group_face");
-        addCue(col2, y + 312, w, "GROUP: Gather here", "group_gather");
+        if (tab == 0) {
+            addCueGrid(left, top, new String[][]{
+                    {"Нейтрально", "pose_idle"}, {"Говорит", "pose_talk"}, {"Указывает", "pose_point"},
+                    {"Удивлён", "pose_surprised"}, {"Приветствует", "pose_wave"}, {"Думает", "pose_think"},
+                    {"Сердится", "pose_angry"}, {"Грустит", "pose_sad"}, {"Смеётся", "pose_laugh"},
+                    {"Кивает", "pose_nod"}, {"Пожимает плечами", "pose_shrug"}, {"Руки вверх", "pose_hands_up"},
+                    {"HOLD — замереть", "hold"}, {"Release — отпустить", "release"}, {"Смотрит на режиссёра", "face_director"},
+                    {"Подойти к режиссёру", "walk_to_director"}, {"Сохранить метку", "mark_position"}, {"Вернуться на метку", "return_to_mark"}
+            });
+            addRenderableWidget(Button.builder(Component.literal("Визуальная метка"), b ->
+                            NetworkHandler.CHANNEL.sendToServer(new StageCuePacket(npc.getId(), "marker")))
+                    .bounds(left + 196, top + 246, 168, 20).build());
+        } else if (tab == 1) {
+            addCue(left + 16, top + 88, 258, "НАЧАТЬ ДУБЛЬ — хлопушка", "take_start");
+            addCue(left + 286, top + 88, 258, "ЗАВЕРШИТЬ ДУБЛЬ", "take_end");
+
+            addRenderableWidget(Button.builder(Component.literal("Камера: следить за актёром"), b -> {
+                Minecraft mc = Minecraft.getInstance();
+                mc.setCameraEntity(npc);
+                mc.setScreen(null);
+            }).bounds(left + 16, top + 124, 258, 22).build());
+            addRenderableWidget(Button.builder(Component.literal("Вернуться к камере игрока"), b -> {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.player != null) mc.setCameraEntity(mc.player);
+                mc.setScreen(null);
+            }).bounds(left + 286, top + 124, 258, 22).build());
+
+            addRenderableWidget(Button.builder(Component.literal("Скрыть / показать HUD (F7)"), b -> {
+                Minecraft mc = Minecraft.getInstance();
+                mc.options.hideGui = !mc.options.hideGui;
+                mc.setScreen(null);
+            }).bounds(left + 16, top + 160, 258, 22).build());
+
+            addRenderableWidget(Button.builder(Component.literal("Вернуться к игроку (F6)"), b -> {
+                Minecraft mc = Minecraft.getInstance();
+                if (mc.player != null) mc.setCameraEntity(mc.player);
+                mc.setScreen(null);
+            }).bounds(left + 286, top + 160, 258, 22).build());
+        } else {
+            addCueGrid(left, top, new String[][]{
+                    {"Группа: замереть", "group_hold"}, {"Группа: отпустить", "group_release"},
+                    {"Группа: к режиссёру", "group_face"}, {"Группа: собраться", "group_gather"},
+                    {"Группа: спокойно", "group_pose_idle"}, {"Группа: говорит", "group_pose_talk"},
+                    {"Группа: приветствует", "group_pose_wave"}, {"Группа: удивлена", "group_pose_surprised"},
+                    {"Сохранить метки группы", "group_mark_position"}, {"Вернуть группу на метки", "group_return_to_mark"},
+                    {"Посадить в транспорт", "vehicle_board"}, {"Доехать до прицела", "vehicle_drive_to_look"},
+                    {"Остановить транспорт", "vehicle_stop"}, {"Высадить актёра", "vehicle_exit"}
+            });
+        }
 
         addRenderableWidget(Button.builder(Component.literal("Сценарий"), b -> SceneTimelineScreen.open(npc))
-                .bounds(left + 24, top + 424, 120, 20).build());
+                .bounds(left + 16, top + 306, 150, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Подключённые моды"), b ->
                         ModIntegrationScreen.open(npc, this))
-                .bounds(left + 155, top + 424, 175, 20).build());
+                .bounds(left + 176, top + 306, 205, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Закрыть"), b -> onClose())
-                .bounds(left + 342, top + 424, 100, 20).build());
+                .bounds(left + 391, top + 306, 153, 22).build());
+    }
+
+    private void addCueGrid(int left, int top, String[][] cues) {
+        int width = 168;
+        int[] columns = {left + 16, left + 196, left + 376};
+        int startY = top + 76;
+        for (int i = 0; i < cues.length; i++) {
+            int column = i % 3;
+            int row = i / 3;
+            addCue(columns[column], startY + row * 25, width, cues[i][0], cues[i][1]);
+        }
     }
 
     private void addCue(int x, int y, int width, String label, String action) {
@@ -73,14 +122,33 @@ public class CinematicDirectorScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
-        int left = (width - 440) / 2;
-        int top = (height - 450) / 2;
-        graphics.drawCenteredString(font, "NEXOR CINEMATIC DIRECTOR", width / 2, top + 16, 0xFFFFFF);
-        graphics.drawCenteredString(font, "Actor: " + npc.getDisplayNameText(), width / 2, top + 34, 0xA8D8FF);
-        graphics.drawString(font, "Performance", left + 24, top + 52, 0xA0D8A0);
-        graphics.drawString(font, "Blocking, effects & transport", left + 24, top + 180, 0xA0D8A0);
-        graphics.drawString(font, "Group commands affect studio actors within 24 blocks.", left + 24, top + 408, 0xAAAAAA);
-        graphics.drawString(font, "Подключено модов: " + npc.getConnectedModIds().size(), left + 24, top + 392, 0xA8D8FF);
+        int left = (width - PANEL_WIDTH) / 2;
+        int top = (height - PANEL_HEIGHT) / 2;
+        graphics.drawCenteredString(font, "NEXOR STUDIO — РЕЖИССЁРСКИЙ ПУЛЬТ",
+                width / 2, top + 10, 0xFFFFFF);
+        graphics.drawCenteredString(font, "Актёр: " + npc.getDisplayNameText()
+                        + "  ·  подключено модов: " + npc.getConnectedModIds().size(),
+                width / 2, top + 26, 0xA8D8FF);
+        String heading = switch (tab) {
+            case 0 -> "Позы, актёрская игра и сценические метки";
+            case 1 -> "Дубли, наблюдение за актёром и чистый кадр";
+            default -> "Групповая постановка и транспорт";
+        };
+        graphics.drawString(font, heading, left + 16, top + 69, 0xA0D8A0);
+        if (tab == 1) {
+            graphics.drawString(font, "F6 — вернуть камеру игрока · F7 — скрыть / показать интерфейс.",
+                    left + 16, top + 202, 0xB8D9FF);
+            graphics.drawString(font, "Счётчик хранит номер и длительность дубля по игровому времени.",
+                    left + 16, top + 220, 0xAAAAAA);
+            graphics.drawString(font, "Он не записывает видео — для записи используй захват экрана.",
+                    left + 16, top + 238, 0xAAAAAA);
+        } else if (tab == 2) {
+            graphics.drawString(font, "Групповые команды действуют на актёров студии в радиусе 24 блоков.",
+                    left + 16, top + 270, 0xAAAAAA);
+        } else {
+            graphics.drawString(font, "Метки сохраняют точки постановки отдельно для каждого актёра.",
+                    left + 16, top + 270, 0xAAAAAA);
+        }
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 

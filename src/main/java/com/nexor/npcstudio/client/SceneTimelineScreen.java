@@ -57,18 +57,21 @@ public class SceneTimelineScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Остановить группу"), b -> send("stop"))
                 .bounds(left + 445, top + 143, 195, 22).build());
 
-        addRenderableWidget(Button.builder(Component.literal("Приветствие"), b ->
+        addRenderableWidget(Button.builder(Component.literal("Привет"), b ->
                         scriptBox.setValue("Сразу актёр машет рукой. Через 2 секунды начинает говорить. Через 5 секунд возвращается в обычную позу."))
-                .bounds(left + 20, top + 176, 145, 22).build());
+                .bounds(left + 20, top + 176, 116, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Спор"), b ->
                         scriptBox.setValue("Сразу актёр сердится. Через 2 секунды указывает пальцем. Через 4 секунды громко говорит. Через 6 секунд пожимает плечами."))
-                .bounds(left + 178, top + 176, 145, 22).build());
+                .bounds(left + 146, top + 176, 116, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Реакция"), b ->
                         scriptBox.setValue("Сразу актёр задумался. Через 2 секунды удивляется. Через 4 секунды смеётся. Через 6 секунд кивает."))
-                .bounds(left + 335, top + 176, 145, 22).build());
+                .bounds(left + 272, top + 176, 116, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Подход"), b ->
                         scriptBox.setValue("Сразу актёр подходит к режиссёру. Через 3 секунды замирает на месте. Через 4 секунды приветствует."))
-                .bounds(left + 493, top + 176, 147, 22).build());
+                .bounds(left + 398, top + 176, 116, 22).build());
+        addRenderableWidget(Button.builder(Component.literal("На метку"), b ->
+                        scriptBox.setValue("Сразу актёр возвращается на метку. Через 2 секунды начинает говорить. Через 4 секунды машет рукой."))
+                .bounds(left + 524, top + 176, 116, 22).build());
 
         addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose())
                 .bounds(left + 265, top + 258, 130, 22).build());
@@ -78,9 +81,9 @@ public class SceneTimelineScreen extends Screen {
         NetworkHandler.CHANNEL.sendToServer(new SceneTimelinePacket(
                 npc.getId(), command, scriptBox.getValue()));
         status = switch (command) {
-            case "save" -> "Команда сохранения отправлена";
-            case "play" -> "Команда запуска отправлена";
-            case "stop" -> "Команда остановки отправлена";
+            case "save", "save_one" -> "Команда сохранения отправлена";
+            case "play", "play_one" -> "Команда запуска отправлена";
+            case "stop", "stop_one" -> "Команда остановки отправлена";
             default -> "";
         };
     }
@@ -98,6 +101,8 @@ public class SceneTimelineScreen extends Screen {
                 left + 20, top + 54, 0xB8D9FF);
         graphics.drawString(font, "Личный сценарий сохраняется только у выбранного NPC; групповые кнопки применяют его ко всем рядом.",
                 left + 20, top + 204, 0xA0D8A0);
+        graphics.drawString(font, "Для кнопки «На метку» сначала сохрани точку актёра в режиссёрском пульте.",
+                left + 20, top + 216, 0xB8D9FF);
         graphics.drawString(font, "До 100 действий, длительность до 60 минут. Старый формат с тиками тоже работает.",
                 left + 20, top + 220, 0xAAAAAA);
         graphics.drawString(font, "Действия: говорить, махать, указывать, удивляться, думать, злиться, грустить, смеяться.",
