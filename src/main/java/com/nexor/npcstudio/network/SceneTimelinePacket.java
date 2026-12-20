@@ -18,11 +18,11 @@ public record SceneTimelinePacket(int entityId, String command, String script) {
     public static void encode(SceneTimelinePacket packet, FriendlyByteBuf buffer) {
         buffer.writeVarInt(packet.entityId);
         buffer.writeUtf(packet.command, 16);
-        buffer.writeUtf(packet.script == null ? "" : packet.script, 512);
+        buffer.writeUtf(packet.script == null ? "" : packet.script, 16384);
     }
 
     public static SceneTimelinePacket decode(FriendlyByteBuf buffer) {
-        return new SceneTimelinePacket(buffer.readVarInt(), buffer.readUtf(16), buffer.readUtf(512));
+        return new SceneTimelinePacket(buffer.readVarInt(), buffer.readUtf(16), buffer.readUtf(16384));
     }
 
     public static void handle(SceneTimelinePacket packet, Supplier<NetworkEvent.Context> supplier) {
@@ -48,7 +48,7 @@ public record SceneTimelinePacket(int entityId, String command, String script) {
 
             if (!packet.command.equals("stop") && !StudioNpcEntity.isValidSceneTimeline(packet.script)) {
                 player.displayClientMessage(net.minecraft.network.chat.Component.literal(
-                        "Ошибка сценария. Проверь формат тики:действие и список команд."), true);
+                        "Не понял текст сценария. Напиши обычную фразу: «через 2 секунды помашет рукой»."), true);
                 return;
             }
 
@@ -65,6 +65,7 @@ public record SceneTimelinePacket(int entityId, String command, String script) {
                 case "play" -> {
                     for (StudioNpcEntity actor : actors) {
                         actor.setSceneTimeline(packet.script);
+                        actor.setSceneTimelineDestination(player.position());
                         if (actor.startSceneTimeline()) affected++;
                     }
                     player.displayClientMessage(net.minecraft.network.chat.Component.literal(

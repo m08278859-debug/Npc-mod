@@ -49,6 +49,8 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Set;
 import java.util.Locale;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class StudioNpcEntity extends PathfinderMob {
     private static final String DEFAULT_TEXTURE = "minecraft:textures/entity/villager/villager.png";
@@ -78,8 +80,16 @@ public class StudioNpcEntity extends PathfinderMob {
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final Set<String> TIMELINE_ACTIONS = Set.of(
             "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think",
-            "hold", "release", "clap", "marker"
+            "pose_angry", "pose_sad", "pose_laugh", "pose_nod", "pose_shrug", "pose_hands_up",
+            "hold", "release", "clap", "marker", "jump", "walk_to_director"
     );
+
+    private static final Pattern TIMELINE_RELATIVE_TIME = Pattern.compile(
+            "через\\s+(\\d+)\\s*(секунд[а-я]*|сек\\.?|с\\b|минут[а-я]*|мин\\.?)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern TIMELINE_SPLIT = Pattern.compile(
+            "(?<=[.!?])\\s+|[;\\n]+|,\\s*(?=через\\s|затем\\b|потом\\b|после этого\\b|далее\\b)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     // Three offers, each represented by two payment slots and one result slot.
     private final SimpleContainer tradeContainer = new SimpleContainer(9) {
@@ -102,6 +112,7 @@ public class StudioNpcEntity extends PathfinderMob {
     private long sceneTimelineStartGameTime;
     private int sceneTimelineIndex;
     private List<TimelineCue> sceneTimelineCues = List.of();
+    private Vec3 sceneTimelineDestination;
 
     public StudioNpcEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -216,7 +227,8 @@ public class StudioNpcEntity extends PathfinderMob {
     public String getStagePose() { return entityData.get(STAGE_POSE); }
     public void setStagePose(String value) {
         String pose = switch (value == null ? "" : value) {
-            case "talk", "point", "surprised", "wave", "think", "walk", "aim", "recoil" -> value;
+            case "talk", "point", "surprised", "wave", "think", "walk", "aim", "recoil",
+                    "angry", "sad", "laugh", "nod", "shrug", "hands_up" -> value;
             default -> "idle";
         };
         entityData.set(STAGE_POSE, pose);
@@ -284,7 +296,8 @@ public class StudioNpcEntity extends PathfinderMob {
     }
 
     public static boolean isValidSceneTimeline(String script) {
-        return parseSceneTimeline(script) != null;
+        List<TimelineCue> parsed = parseSceneTimeline(script);
+        return parsed != null && !parsed.isEmpty();
     }
 
     public boolean setSceneTimeline(String script) {
@@ -295,13 +308,16 @@ public class StudioNpcEntity extends PathfinderMob {
         sceneTimelineCues = List.copyOf(sorted);
         sceneTimelineIndex = 0;
         sceneTimelineActive = false;
-        String normalized = String.join(";", sorted.stream()
-                .map(cue -> cue.tick() + ":" + cue.action()).toList());
-        entityData.set(SCENE_TIMELINE, normalized);
+        // Keep the readable original text so it opens in the editor exactly as written.
+        entityData.set(SCENE_TIMELINE, clean(script, 4096, ""));
         if (!level().isClientSide && level().hasChunkAt(blockPosition())) {
             level().getChunkAt(blockPosition()).setUnsaved(true);
         }
         return true;
+    }
+
+    public void setSceneTimelineDestination(Vec3 destination) {
+        if (!level().isClientSide) sceneTimelineDestination = destination;
     }
 
     public boolean startSceneTimeline() {
@@ -322,6 +338,7 @@ public class StudioNpcEntity extends PathfinderMob {
         sceneTimelineActive = false;
         sceneTimelineIndex = 0;
         if (isStageLocked()) setStageLocked(false);
+        getNavigation().stop();
     }
 
     private void tickSceneTimeline() {
@@ -345,11 +362,26 @@ public class StudioNpcEntity extends PathfinderMob {
             case "pose_surprised" -> setStagePose("surprised");
             case "pose_wave" -> setStagePose("wave");
             case "pose_think" -> setStagePose("think");
+            case "pose_angry" -> setStagePose("angry");
+            case "pose_sad" -> setStagePose("sad");
+            case "pose_laugh" -> setStagePose("laugh");
+            case "pose_nod" -> setStagePose("nod");
+            case "pose_shrug" -> setStagePose("shrug");
+            case "pose_hands_up" -> setStagePose("hands_up");
             case "hold" -> {
                 setStagePose("idle");
                 setStageLocked(true);
             }
             case "release" -> setStageLocked(false);
+            case "walk_to_director" -> {
+                setStageLocked(false);
+                setStagePose("walk");
+                if (sceneTimelineDestination != null) {
+                    getNavigation().moveTo(sceneTimelineDestination.x, sceneTimelineDestination.y,
+                            sceneTimelineDestination.z, 0.9D);
+                }
+            }
+            case "jump" -> getJumpControl().jump();
             case "clap" -> level().playSound(null, blockPosition(),
                     SoundEvents.WOODEN_BUTTON_CLICK_ON, SoundSource.PLAYERS, 1.0F, 0.72F);
             case "marker" -> {
@@ -364,30 +396,92 @@ public class StudioNpcEntity extends PathfinderMob {
 
     private static List<TimelineCue> parseSceneTimeline(String script) {
         if (script == null || script.isBlank()) return List.of();
-        String cleaned = clean(script, 512, "");
-        String[] parts = cleaned.split(";");
-        if (parts.length > 24) return null;
+        String cleaned = clean(script, 4096, "");
+        String[] parts = TIMELINE_SPLIT.split(cleaned);
+        if (parts.length > 100) return null;
+
         List<TimelineCue> cues = new ArrayList<>();
+        int nextAutomaticTick = 0;
         for (String part : parts) {
             String entry = part.trim();
             if (entry.isEmpty()) continue;
-            String[] pair = entry.split(":", 2);
-            if (pair.length != 2) return null;
+
             int tick;
-            try {
-                tick = Integer.parseInt(pair[0].trim());
-            } catch (NumberFormatException exception) {
-                return null;
+            String actionText = entry;
+            // Keep the original tick:action format supported by earlier builds.
+            Matcher legacy = Pattern.compile("^(\\d+)\\s*[:=]\\s*(.+)$").matcher(entry);
+            if (legacy.matches()) {
+                try {
+                    tick = Integer.parseInt(legacy.group(1));
+                } catch (NumberFormatException exception) {
+                    return null;
+                }
+                actionText = legacy.group(2).trim();
+            } else {
+                Matcher timed = TIMELINE_RELATIVE_TIME.matcher(entry);
+                if (timed.find()) {
+                    try {
+                        int amount = Integer.parseInt(timed.group(1));
+                        String unit = timed.group(2).toLowerCase(Locale.ROOT);
+                        int multiplier = unit.startsWith("мин") ? 60 : 1;
+                        tick = Math.multiplyExact(Math.multiplyExact(amount, multiplier), 20);
+                    } catch (ArithmeticException | NumberFormatException exception) {
+                        return null;
+                    }
+                    actionText = timed.replaceFirst(" ").trim();
+                } else if (entry.toLowerCase(Locale.ROOT).matches("^(сразу|в начале|с самого начала).*$")) {
+                    tick = 0;
+                    actionText = entry.replaceFirst("(?iu)^\\s*(сразу|в начале|с самого начала)[,:\\s—-]*", "").trim();
+                } else {
+                    tick = cues.isEmpty() ? 0 : nextAutomaticTick + 40;
+                    actionText = entry.replaceFirst("(?iu)^\\s*(затем|потом|далее|после этого)[,:\\s—-]*", "").trim();
+                }
             }
-            String action = pair[1].trim().toLowerCase(Locale.ROOT);
-            if (tick < 0 || tick > 12000 || !TIMELINE_ACTIONS.contains(action)) return null;
+
+            String action = detectTimelineAction(actionText);
+            if (tick < 0 || tick > 72000 || action == null) return null;
             cues.add(new TimelineCue(tick, action));
+            nextAutomaticTick = Math.max(nextAutomaticTick, tick);
         }
-        if (cues.size() > 24) return null;
-        return cues;
+
+        return cues.size() > 100 ? null : cues;
+    }
+
+    private static String detectTimelineAction(String source) {
+        if (source == null || source.isBlank()) return null;
+        String value = source.trim().toLowerCase(Locale.ROOT);
+
+        if (TIMELINE_ACTIONS.contains(value)) return value;
+
+        if (value.contains("замри") || value.contains("замереть") || value.contains("не двигайся")
+                || value.contains("остановись на месте") || value.contains("зафиксируй")) return "hold";
+        if (value.contains("продолж") || value.contains("освобод") || value.contains("снова двиг")
+                || value.contains("начинает двиг")) return "release";
+        if (value.contains("подойди к режисс") || value.contains("подходит к режисс")
+                || value.contains("идёт к режисс") || value.contains("иди к режисс")
+                || value.contains("подойти к режисс") || value.contains("выйти к режисс")) return "walk_to_director";
+        if (value.contains("прыг")) return "jump";
+        if (value.contains("хлопуш") || value.contains("сигнал дубля") || value.contains("хлопни")) return "clap";
+        if (value.contains("поставь метку") || value.contains("отметь место") || value.contains("метка")) return "marker";
+        if (value.contains("руки вверх") || value.contains("подними руки") || value.contains("поднимает руки")) return "pose_hands_up";
+        if (value.contains("пожим") || value.contains("пожать плеч")) return "pose_shrug";
+        if (value.contains("кивает") || value.contains("кивни") || value.contains("кивнуть")) return "pose_nod";
+        if (value.contains("сме") || value.contains("хохоч") || value.contains("рассме")) return "pose_laugh";
+        if (value.contains("груст") || value.contains("печал") || value.contains("опечал")) return "pose_sad";
+        if (value.contains("злится") || value.contains("сердит") || value.contains("разозл") || value.contains("гнев")) return "pose_angry";
+        if (value.contains("удив") || value.contains("испуг") || value.contains("в шоке") || value.contains("поражён")) return "pose_surprised";
+        if (value.contains("маш") || value.contains("привет") || value.contains("помах") || value.contains("здравств")) return "pose_wave";
+        if (value.contains("указ") || value.contains("покаж") || value.contains("указывает")) return "pose_point";
+        if (value.contains("дум") || value.contains("размыш") || value.contains("задум")) return "pose_think";
+        if (value.contains("говор") || value.contains("разговор") || value.contains("скажи") || value.contains("сказать")
+                || value.contains("произнос") || value.contains("расска")) return "pose_talk";
+        if (value.contains("обычн") || value.contains("спокой") || value.contains("нейтрал")
+                || value.contains("вернись в исходное") || value.contains("стоит спокойно")) return "pose_idle";
+        return null;
     }
 
     private record TimelineCue(int tick, String action) { }
+
 
     public boolean isStageVehicleDriving() { return stageVehicleDriving; }
 

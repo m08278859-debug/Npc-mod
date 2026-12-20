@@ -10,14 +10,14 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-/** Simple text-based timeline editor for synchronized actor scenes. */
+/** Plain Russian text editor for longer synchronized actor scenes. */
 public class SceneTimelineScreen extends Screen {
     private final StudioNpcEntity npc;
     private EditBox scriptBox;
-    private String status = "20 ticks = 1 second";
+    private String status = "Готов к редактированию";
 
     private SceneTimelineScreen(StudioNpcEntity npc) {
-        super(Component.literal("NEXOR — SCENE TIMELINE"));
+        super(Component.literal("NEXOR — СЦЕНАРИЙ СЪЁМКИ"));
         this.npc = npc;
     }
 
@@ -27,41 +27,47 @@ public class SceneTimelineScreen extends Screen {
 
     @Override
     protected void init() {
-        int left = (width - 520) / 2;
-        int top = (height - 230) / 2;
+        int left = (width - 660) / 2;
+        int top = (height - 300) / 2;
 
-        scriptBox = new EditBox(font, left + 20, top + 70, 480, 20, Component.literal("Timeline"));
-        scriptBox.setMaxLength(512);
+        scriptBox = new EditBox(font, left + 20, top + 78, 620, 24, Component.literal("Текст сценария"));
+        scriptBox.setMaxLength(4096);
         scriptBox.setValue(npc.getSceneTimeline().isBlank()
-                ? "0:pose_talk;40:pose_point;80:pose_wave;120:pose_idle"
+                ? "Сразу актёр машет рукой. Через 2 секунды начинает говорить. Через 4 секунды удивляется. Через 6 секунд возвращается в обычную позу."
                 : npc.getSceneTimeline());
         addRenderableWidget(scriptBox);
 
-        addRenderableWidget(Button.builder(Component.literal("Save for group"), b -> send("save"))
-                .bounds(left + 20, top + 108, 150, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Play group"), b -> send("play"))
-                .bounds(left + 185, top + 108, 150, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Stop group"), b -> send("stop"))
-                .bounds(left + 350, top + 108, 150, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Сохранить для группы"), b -> send("save"))
+                .bounds(left + 20, top + 116, 195, 22).build());
+        addRenderableWidget(Button.builder(Component.literal("Запустить дубль"), b -> send("play"))
+                .bounds(left + 232, top + 116, 195, 22).build());
+        addRenderableWidget(Button.builder(Component.literal("Остановить"), b -> send("stop"))
+                .bounds(left + 445, top + 116, 195, 22).build());
 
-        addRenderableWidget(Button.builder(Component.literal("Sample: greeting"), b ->
-                        scriptBox.setValue("0:pose_idle;20:pose_wave;60:pose_talk;100:pose_idle"))
-                .bounds(left + 20, top + 142, 235, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Sample: reaction"), b ->
-                        scriptBox.setValue("0:pose_think;40:pose_surprised;80:pose_point;120:pose_idle"))
-                .bounds(left + 265, top + 142, 235, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Приветствие"), b ->
+                        scriptBox.setValue("Сразу актёр машет рукой. Через 2 секунды начинает говорить. Через 5 секунд возвращается в обычную позу."))
+                .bounds(left + 20, top + 154, 145, 22).build());
+        addRenderableWidget(Button.builder(Component.literal("Спор"), b ->
+                        scriptBox.setValue("Сразу актёр сердится. Через 2 секунды указывает пальцем. Через 4 секунды громко говорит. Через 6 секунд пожимает плечами."))
+                .bounds(left + 178, top + 154, 145, 22).build());
+        addRenderableWidget(Button.builder(Component.literal("Реакция"), b ->
+                        scriptBox.setValue("Сразу актёр задумался. Через 2 секунды удивляется. Через 4 секунды смеётся. Через 6 секунд кивает."))
+                .bounds(left + 335, top + 154, 145, 22).build());
+        addRenderableWidget(Button.builder(Component.literal("Подход"), b ->
+                        scriptBox.setValue("Сразу актёр подходит к режиссёру. Через 3 секунды останавливается. Через 4 секунды приветствует."))
+                .bounds(left + 493, top + 154, 147, 22).build());
 
-        addRenderableWidget(Button.builder(Component.literal("Back"), b -> onClose())
-                .bounds(left + 200, top + 184, 120, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose())
+                .bounds(left + 265, top + 258, 130, 22).build());
     }
 
     private void send(String command) {
         NetworkHandler.CHANNEL.sendToServer(new SceneTimelinePacket(
                 npc.getId(), command, scriptBox.getValue()));
         status = switch (command) {
-            case "save" -> "Save command sent to nearby actors";
-            case "play" -> "Play command sent to nearby actors";
-            case "stop" -> "Stop command sent to nearby actors";
+            case "save" -> "Команда сохранения отправлена";
+            case "play" -> "Команда запуска отправлена";
+            case "stop" -> "Команда остановки отправлена";
             default -> "";
         };
     }
@@ -69,16 +75,21 @@ public class SceneTimelineScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
-        int left = (width - 520) / 2;
-        int top = (height - 230) / 2;
-        graphics.drawCenteredString(font, "SCENE TIMELINE — " + npc.getDisplayNameText(),
-                width / 2, top + 18, 0xFFFFFF);
-        graphics.drawString(font, "Format: tick:cue;tick:cue  |  maximum 24 events, 12,000 ticks",
-                left + 20, top + 48, 0xB8D9FF);
-        graphics.drawString(font, "Cues: pose_idle, pose_talk, pose_point, pose_surprised, pose_wave, pose_think",
-                left + 20, top + 96, 0xA0D8A0);
-        graphics.drawString(font, "Also: hold, release, clap, marker  |  " + status,
-                left + 20, top + 170, 0xAAAAAA);
+        int left = (width - 660) / 2;
+        int top = (height - 300) / 2;
+        graphics.drawCenteredString(font, "СЦЕНАРИЙ СЪЁМКИ — " + npc.getDisplayNameText(),
+                width / 2, top + 14, 0xFFFFFF);
+        graphics.drawString(font, "Пиши обычными русскими фразами. Разделяй действия точкой или точкой с запятой.",
+                left + 20, top + 38, 0xB8D9FF);
+        graphics.drawString(font, "Например: «Сразу машет рукой. Через 2 секунды говорит. Потом удивляется».",
+                left + 20, top + 54, 0xB8D9FF);
+        graphics.drawString(font, "До 100 действий, длительность до 60 минут. Старый формат с тиками тоже работает.",
+                left + 20, top + 188, 0xA0D8A0);
+        graphics.drawString(font, "Действия: говорить, махать, указывать, удивляться, думать, злиться, грустить, смеяться.",
+                left + 20, top + 207, 0xAAAAAA);
+        graphics.drawString(font, "Также: кивнуть, пожать плечами, поднять руки, прыгнуть, замереть, подойти к режиссёру.",
+                left + 20, top + 224, 0xAAAAAA);
+        graphics.drawString(font, status, left + 20, top + 240, 0xE0E0E0);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 

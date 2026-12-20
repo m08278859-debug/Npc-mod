@@ -63,6 +63,31 @@ public class StudioNpcRenderer extends MobRenderer<StudioNpcEntity, StudioNpcRen
                     head.yRot -= 0.16F;
                     arms.xRot = -0.12F;
                 }
+                case "angry" -> {
+                    head.xRot -= 0.12F;
+                    arms.xRot = -0.48F;
+                    arms.yRot = 0.18F;
+                }
+                case "sad" -> {
+                    head.xRot += 0.22F;
+                    arms.xRot = 0.08F;
+                }
+                case "laugh" -> {
+                    head.xRot = (float) Math.sin(ageInTicks * 0.38F) * 0.12F;
+                    arms.xRot = -0.24F;
+                }
+                case "nod" -> {
+                    head.xRot += (float) Math.sin(ageInTicks * 0.42F) * 0.12F;
+                }
+                case "shrug" -> {
+                    arms.xRot = -0.28F;
+                    arms.yRot = 0.22F;
+                    head.yRot += 0.12F;
+                }
+                case "hands_up" -> {
+                    arms.xRot = -1.35F;
+                    arms.yRot = 0.0F;
+                }
                 default -> { }
             }
         }
