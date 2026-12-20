@@ -10,6 +10,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
@@ -45,7 +46,7 @@ public class NpcEditorItem extends Item {
             if (!player.level().isClientSide) {
                 player.openMenu(new SimpleMenuProvider(
                         (containerId, inventory, viewer) ->
-                                ChestMenu.oneRow(containerId, inventory, npc.getTradeContainer()),
+                                new ChestMenu(MenuType.GENERIC_9x1, containerId, inventory, npc.getTradeContainer(), 1),
                         Component.literal("NPC Trade Setup — 3 offers")));
             }
             return InteractionResult.sidedSuccess(player.level().isClientSide);
