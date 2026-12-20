@@ -141,9 +141,9 @@ public class NpcEditorScreen extends Screen {
         g.drawString(font, "Scene notes", left + 12, top + 196, 0xFFFFFF);
         g.drawString(font, "Skin / texture ID", left + 12, top + 222, 0xFFFFFF);
         super.render(g, mouseX, mouseY, partialTick);
-        g.drawString(font, libraryStatus, left + 12, top + 274, 0xB8D9FF);
+        g.drawString(font, libraryStatus, left + 12, top + 268, 0xB8D9FF);
         g.drawString(font, "Внешний вид: " + (vanillaAppearance == null || vanillaAppearance.isBlank()
-                ? "модель NEXOR NPC" : vanillaAppearance), left + 12, top + 296, 0xA8D8FF);
+                ? "модель NEXOR NPC" : vanillaAppearance), left + 12, top + 302, 0xA8D8FF);
         g.drawString(font, "Типы: обычный, жертва, злодей, герой, помощники, добрый/злой", left + 12, top + 318, 0xA0D8A0);
         g.drawString(font, "Также: под прикрытием, предатель, агент, детектив, свидетель и другие", left + 12, top + 332, 0xA0D8A0);
         g.drawString(font, "Роль не ограничивает сценарий, задачи или реплики персонажа.", left + 12, top + 346, 0xA0D8A0);
