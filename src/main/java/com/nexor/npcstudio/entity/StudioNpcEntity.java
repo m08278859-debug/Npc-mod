@@ -8,6 +8,7 @@ import com.nexor.npcstudio.registry.ModEntities;
 import com.nexor.npcstudio.registry.ModItems;
 import com.nexor.npcstudio.trade.NpcTradeOffer;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.syncher.EntityDataAccessor;
@@ -35,6 +36,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
@@ -43,6 +47,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
+import java.util.Locale;
 
 public class StudioNpcEntity extends PathfinderMob {
     private static final String DEFAULT_TEXTURE = "minecraft:textures/entity/villager/villager.png";
@@ -68,6 +74,12 @@ public class StudioNpcEntity extends PathfinderMob {
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> STAGE_LOCKED =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<String> SCENE_TIMELINE =
+            SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+    private static final Set<String> TIMELINE_ACTIONS = Set.of(
+            "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think",
+            "hold", "release", "clap", "marker"
+    );
 
     // Three offers, each represented by two payment slots and one result slot.
     private final SimpleContainer tradeContainer = new SimpleContainer(9) {
@@ -86,6 +98,10 @@ public class StudioNpcEntity extends PathfinderMob {
     private Vec3 stageVehicleTarget;
     private boolean stageVehicleDriving;
     private long lastCinematicShotGameTime = -100L;
+    private boolean sceneTimelineActive;
+    private long sceneTimelineStartGameTime;
+    private int sceneTimelineIndex;
+    private List<TimelineCue> sceneTimelineCues = List.of();
 
     public StudioNpcEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -118,6 +134,7 @@ public class StudioNpcEntity extends PathfinderMob {
         entityData.define(TRADE_PREVIEW, "");
         entityData.define(STAGE_POSE, "idle");
         entityData.define(STAGE_LOCKED, false);
+        entityData.define(SCENE_TIMELINE, "");
     }
 
     @Override
@@ -144,7 +161,10 @@ public class StudioNpcEntity extends PathfinderMob {
     @Override
     public void tick() {
         super.tick();
-        if (!level().isClientSide) tickStageVehicleDriver();
+        if (!level().isClientSide) {
+            tickStageVehicleDriver();
+            tickSceneTimeline();
+        }
         if (!level().isClientSide && tickCount % 20 == 0) {
             BehaviorMode scheduledMode = NpcScheduleEngine.resolve(getSchedule(), level().getDayTime());
             behaviorMode = scheduledMode != null ? scheduledMode : NpcBehaviorEngine.interpret(getTask());
@@ -257,6 +277,117 @@ public class StudioNpcEntity extends PathfinderMob {
         lastCinematicShotGameTime = now;
         return true;
     }
+
+
+    public String getSceneTimeline() {
+        return entityData.get(SCENE_TIMELINE);
+    }
+
+    public static boolean isValidSceneTimeline(String script) {
+        return parseSceneTimeline(script) != null;
+    }
+
+    public boolean setSceneTimeline(String script) {
+        List<TimelineCue> parsed = parseSceneTimeline(script);
+        if (parsed == null) return false;
+        List<TimelineCue> sorted = new ArrayList<>(parsed);
+        sorted.sort(Comparator.comparingInt(TimelineCue::tick));
+        sceneTimelineCues = List.copyOf(sorted);
+        sceneTimelineIndex = 0;
+        sceneTimelineActive = false;
+        String normalized = String.join(";", sorted.stream()
+                .map(cue -> cue.tick() + ":" + cue.action()).toList());
+        entityData.set(SCENE_TIMELINE, normalized);
+        if (!level().isClientSide && level().hasChunkAt(blockPosition())) {
+            level().getChunkAt(blockPosition()).setUnsaved(true);
+        }
+        return true;
+    }
+
+    public boolean startSceneTimeline() {
+        if (level().isClientSide) return false;
+        List<TimelineCue> parsed = parseSceneTimeline(getSceneTimeline());
+        if (parsed == null || parsed.isEmpty()) return false;
+        List<TimelineCue> sorted = new ArrayList<>(parsed);
+        sorted.sort(Comparator.comparingInt(TimelineCue::tick));
+        sceneTimelineCues = List.copyOf(sorted);
+        sceneTimelineIndex = 0;
+        sceneTimelineStartGameTime = level().getGameTime();
+        sceneTimelineActive = true;
+        setStageLocked(false);
+        return true;
+    }
+
+    public void stopSceneTimeline() {
+        sceneTimelineActive = false;
+        sceneTimelineIndex = 0;
+        if (isStageLocked()) setStageLocked(false);
+    }
+
+    private void tickSceneTimeline() {
+        if (!sceneTimelineActive) return;
+        long elapsed = level().getGameTime() - sceneTimelineStartGameTime;
+        while (sceneTimelineIndex < sceneTimelineCues.size()
+                && sceneTimelineCues.get(sceneTimelineIndex).tick() <= elapsed) {
+            applySceneTimelineCue(sceneTimelineCues.get(sceneTimelineIndex).action());
+            sceneTimelineIndex++;
+        }
+        if (sceneTimelineIndex >= sceneTimelineCues.size()) {
+            sceneTimelineActive = false;
+        }
+    }
+
+    private void applySceneTimelineCue(String action) {
+        switch (action) {
+            case "pose_idle" -> setStagePose("idle");
+            case "pose_talk" -> setStagePose("talk");
+            case "pose_point" -> setStagePose("point");
+            case "pose_surprised" -> setStagePose("surprised");
+            case "pose_wave" -> setStagePose("wave");
+            case "pose_think" -> setStagePose("think");
+            case "hold" -> {
+                setStagePose("idle");
+                setStageLocked(true);
+            }
+            case "release" -> setStageLocked(false);
+            case "clap" -> level().playSound(null, blockPosition(),
+                    SoundEvents.WOODEN_BUTTON_CLICK_ON, SoundSource.PLAYERS, 1.0F, 0.72F);
+            case "marker" -> {
+                if (level() instanceof ServerLevel serverLevel) {
+                    serverLevel.sendParticles(ParticleTypes.HAPPY_VILLAGER,
+                            getX(), getY() + 1.4D, getZ(), 8, 0.35D, 0.45D, 0.35D, 0.0D);
+                }
+            }
+            default -> { }
+        }
+    }
+
+    private static List<TimelineCue> parseSceneTimeline(String script) {
+        if (script == null || script.isBlank()) return List.of();
+        String cleaned = clean(script, 512, "");
+        String[] parts = cleaned.split(";");
+        if (parts.length > 24) return null;
+        List<TimelineCue> cues = new ArrayList<>();
+        for (String part : parts) {
+            String entry = part.trim();
+            if (entry.isEmpty()) continue;
+            String[] pair = entry.split(":", 2);
+            if (pair.length != 2) return null;
+            int tick;
+            try {
+                tick = Integer.parseInt(pair[0].trim());
+            } catch (NumberFormatException exception) {
+                return null;
+            }
+            String action = pair[1].trim().toLowerCase(Locale.ROOT);
+            if (tick < 0 || tick > 12000 || !TIMELINE_ACTIONS.contains(action)) return null;
+            cues.add(new TimelineCue(tick, action));
+        }
+        if (cues.size() > 24) return null;
+        return cues;
+    }
+
+    private record TimelineCue(int tick, String action) { }
 
     public boolean isStageVehicleDriving() { return stageVehicleDriving; }
 
@@ -384,6 +515,7 @@ public class StudioNpcEntity extends PathfinderMob {
         tag.putString("NexorTrades", getTradesText());
         tag.putString("NexorStagePose", getStagePose());
         tag.putBoolean("NexorStageLocked", isStageLocked());
+        tag.putString("NexorSceneTimeline", getSceneTimeline());
         for (int i = 0; i < tradeContainer.getContainerSize(); i++) {
             tag.put("NexorTradeSlot" + i, tradeContainer.getItem(i).save(new CompoundTag()));
         }
@@ -392,6 +524,7 @@ public class StudioNpcEntity extends PathfinderMob {
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
+        setSceneTimeline(tag.getString("NexorSceneTimeline"));
         setProfile(tag.getString("NexorDisplayName"), tag.getString("NexorTask"),
                 tag.getString("NexorSchedule"), tag.getString("NexorScenario"),
                 tag.getString("NexorTexture"), tag.getString("NexorRole"),

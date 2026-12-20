@@ -55,8 +55,10 @@ public class CinematicDirectorScreen extends Screen {
         addCue(col1, y + 312, w, "GROUP: Face director", "group_face");
         addCue(col2, y + 312, w, "GROUP: Gather here", "group_gather");
 
+        addRenderableWidget(Button.builder(Component.literal("Scene timeline"), b -> SceneTimelineScreen.open(npc))
+                .bounds(left + 72, top + 424, 150, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
-                .bounds(left + 160, top + 424, 120, 20).build());
+                .bounds(left + 240, top + 424, 120, 20).build());
     }
 
     private void addCue(int x, int y, int width, String label, String action) {
