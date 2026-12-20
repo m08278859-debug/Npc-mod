@@ -62,6 +62,10 @@ public class StudioNpcEntity extends PathfinderMob {
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> TRADE_PREVIEW =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> STAGE_POSE =
+            SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Boolean> STAGE_LOCKED =
+            SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.BOOLEAN);
 
     // Three offers, each represented by two payment slots and one result slot.
     private final SimpleContainer tradeContainer = new SimpleContainer(9) {
@@ -107,6 +111,8 @@ public class StudioNpcEntity extends PathfinderMob {
         entityData.define(DIALOGUE, "");
         entityData.define(TRADES, "");
         entityData.define(TRADE_PREVIEW, "");
+        entityData.define(STAGE_POSE, "idle");
+        entityData.define(STAGE_LOCKED, false);
     }
 
     @Override
@@ -180,6 +186,21 @@ public class StudioNpcEntity extends PathfinderMob {
     public String getDialogue() { return entityData.get(DIALOGUE); }
     public String getTradesText() { return entityData.get(TRADES); }
     public SimpleContainer getTradeContainer() { return tradeContainer; }
+
+    public String getStagePose() { return entityData.get(STAGE_POSE); }
+    public void setStagePose(String value) {
+        String pose = switch (value == null ? "" : value) {
+            case "talk", "point", "surprised", "wave", "think", "walk" -> value;
+            default -> "idle";
+        };
+        entityData.set(STAGE_POSE, pose);
+    }
+    public boolean isStageLocked() { return entityData.get(STAGE_LOCKED); }
+    public void setStageLocked(boolean locked) {
+        entityData.set(STAGE_LOCKED, locked);
+        setNoAi(locked);
+        if (locked) getNavigation().stop();
+    }
 
     private void syncTradePreview() {
         List<String> labels = new ArrayList<>();
@@ -303,6 +324,8 @@ public class StudioNpcEntity extends PathfinderMob {
         tag.putString("NexorRole", getRole());
         tag.putString("NexorDialogue", getDialogue());
         tag.putString("NexorTrades", getTradesText());
+        tag.putString("NexorStagePose", getStagePose());
+        tag.putBoolean("NexorStageLocked", isStageLocked());
         for (int i = 0; i < tradeContainer.getContainerSize(); i++) {
             tag.put("NexorTradeSlot" + i, tradeContainer.getItem(i).save(new CompoundTag()));
         }

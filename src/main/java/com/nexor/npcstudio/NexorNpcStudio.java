@@ -30,6 +30,7 @@ public final class NexorNpcStudio {
     private void addCreativeItems(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.TOOLS_AND_UTILITIES) {
             event.accept(ModItems.NPC_EDITOR.get());
+            event.accept(ModItems.DIRECTOR_SLATE.get());
         }
     }
 }
