@@ -85,6 +85,7 @@ public class StudioNpcEntity extends PathfinderMob {
     private BehaviorMode behaviorMode = BehaviorMode.WANDER;
     private Vec3 stageVehicleTarget;
     private boolean stageVehicleDriving;
+    private long lastCinematicShotGameTime = -100L;
 
     public StudioNpcEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -246,6 +247,15 @@ public class StudioNpcEntity extends PathfinderMob {
         vehicle.setYRot(yaw);
         vehicle.setDeltaMovement(direction.x * 0.18D, vehicle.getDeltaMovement().y,
                 direction.z * 0.18D);
+    }
+
+
+    /** Server-side rate limit for theatrical firing commands. */
+    public boolean consumeCinematicShotCooldown() {
+        long now = level().getGameTime();
+        if (now - lastCinematicShotGameTime < 10L) return false;
+        lastCinematicShotGameTime = now;
+        return true;
     }
 
     public boolean isStageVehicleDriving() { return stageVehicleDriving; }

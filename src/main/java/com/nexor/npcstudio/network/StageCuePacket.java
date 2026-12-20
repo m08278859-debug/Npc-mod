@@ -5,6 +5,11 @@ import com.nexor.npcstudio.registry.ModItems;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.entity.projectile.ProjectileUtil;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.level.ClipContext;
@@ -20,7 +25,7 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.Set;
 import java.util.function.Supplier;
 
-/** Server-validated film-set cues. No combat or damage actions are exposed here. */
+/** Server-validated actor, vehicle and Minecraft-only combat cues. */
 public record StageCuePacket(int entityId, String action) {
     private static final Set<String> ALLOWED = Set.of(
             "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think", "film_aim", "film_shot",
@@ -38,23 +43,58 @@ public record StageCuePacket(int entityId, String action) {
     }
 
 
-    private static void playFilmShot(StudioNpcEntity npc) {
-        // A purely theatrical take cue: short particles and a sound, with no projectile or damage.
+    private static void playFilmShot(ServerPlayer director, StudioNpcEntity npc) {
+        if (!npc.consumeCinematicShotCooldown()) {
+            director.displayClientMessage(net.minecraft.network.chat.Component.literal("Перезарядка: подожди немного."), true);
+            return;
+        }
+
+        // The director's crosshair determines the in-game shot direction.
         npc.setStagePose("recoil");
-        Vec3 direction = npc.getLookAngle().normalize();
-        Vec3 muzzle = npc.getEyePosition().add(direction.scale(0.48D)).add(0.0D, -0.18D, 0.0D);
-        npc.level().playSound(null, npc.blockPosition(), SoundEvents.CROSSBOW_SHOOT,
-                SoundSource.PLAYERS, 0.8F, 0.9F + npc.getRandom().nextFloat() * 0.2F);
+        Vec3 direction = director.getLookAngle().normalize();
+        Vec3 muzzle = npc.getEyePosition().add(direction.scale(0.55D)).add(0.0D, -0.18D, 0.0D);
         ServerLevel serverLevel = (ServerLevel) npc.level();
+        serverLevel.playSound(null, npc.blockPosition(), SoundEvents.CROSSBOW_SHOOT,
+                SoundSource.PLAYERS, 0.8F, 0.9F + npc.getRandom().nextFloat() * 0.2F);
         serverLevel.sendParticles(ParticleTypes.FLASH, muzzle.x, muzzle.y, muzzle.z,
                 1, 0.02D, 0.02D, 0.02D, 0.0D);
         serverLevel.sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z,
                 5, 0.04D, 0.04D, 0.04D, 0.01D);
 
-        Vec3 end = muzzle.add(direction.scale(24.0D));
-        HitResult hit = npc.level().clip(new ClipContext(muzzle, end,
+        Vec3 rayEnd = muzzle.add(direction.scale(24.0D));
+        HitResult blockResult = serverLevel.clip(new ClipContext(muzzle, rayEnd,
                 ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, npc));
-        if (hit.getType() == HitResult.Type.BLOCK && hit instanceof BlockHitResult blockHit) {
+        double maxDistanceSqr = blockResult.getType() == HitResult.Type.BLOCK
+                ? muzzle.distanceToSqr(blockResult.getLocation()) : 24.0D * 24.0D;
+
+        EntityHitResult entityResult = ProjectileUtil.getEntityHitResult(
+                npc, muzzle, rayEnd,
+                npc.getBoundingBox().expandTowards(direction.scale(24.0D)).inflate(1.0D),
+                target -> target instanceof LivingEntity living
+                        && target != npc && target != director
+                        && !(target instanceof StudioNpcEntity)
+                        && target.isAlive()
+                        && (!(living instanceof Player targetPlayer)
+                            || (!targetPlayer.isCreative() && !targetPlayer.isSpectator())),
+                maxDistanceSqr
+        );
+
+        if (entityResult != null
+                && entityResult.getLocation().distanceToSqr(muzzle) <= maxDistanceSqr) {
+            LivingEntity target = (LivingEntity) entityResult.getEntity();
+            boolean damaged = target.hurt(npc.damageSources().mobAttack(npc), 6.0F);
+            if (damaged) {
+                target.knockback(0.28D, -direction.x, -direction.z);
+                Vec3 point = entityResult.getLocation();
+                serverLevel.sendParticles(ParticleTypes.CRIT, point.x, point.y, point.z,
+                        9, 0.08D, 0.08D, 0.08D, 0.02D);
+                serverLevel.sendParticles(ParticleTypes.SMOKE, point.x, point.y, point.z,
+                        4, 0.06D, 0.06D, 0.06D, 0.01D);
+                director.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                        "Попадание: цель получила 6 единиц игрового урона."), true);
+            }
+        } else if (blockResult.getType() == HitResult.Type.BLOCK
+                && blockResult instanceof BlockHitResult blockHit) {
             Vec3 point = blockHit.getLocation();
             serverLevel.sendParticles(ParticleTypes.CRIT, point.x, point.y, point.z,
                     8, 0.08D, 0.08D, 0.08D, 0.02D);
@@ -133,7 +173,7 @@ public record StageCuePacket(int entityId, String action) {
                 case "pose_wave" -> npc.setStagePose("wave");
                 case "pose_think" -> npc.setStagePose("think");
                 case "film_aim" -> npc.setStagePose("aim");
-                case "film_shot" -> playFilmShot(npc);
+                case "film_shot" -> playFilmShot(player, npc);
                 case "vehicle_board" -> boardNearestModVehicle(player, npc);
                 case "vehicle_drive_to_look" -> driveVehicleToLook(player, npc);
                 case "vehicle_stop" -> npc.stopVehicleDrive();

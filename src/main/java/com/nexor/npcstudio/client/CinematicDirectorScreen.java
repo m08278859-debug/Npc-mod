@@ -44,7 +44,7 @@ public class CinematicDirectorScreen extends Screen {
         addCue(col1, y + 164, w, "CLAP — take cue", "clap");
         addCue(col2, y + 164, w, "Mark actor position", "marker");
         addCue(col1, y + 192, w, "Cinematic aim", "film_aim");
-        addCue(col2, y + 192, w, "Film shot — no damage", "film_shot");
+        addCue(col2, y + 192, w, "Film shot — real damage", "film_shot");
         addCue(col1, y + 220, w, "Board nearby mod car", "vehicle_board");
         addCue(col2, y + 220, w, "Drive to crosshair point", "vehicle_drive_to_look");
         addCue(col1, y + 248, w, "Stop car", "vehicle_stop");
@@ -69,7 +69,7 @@ public class CinematicDirectorScreen extends Screen {
         graphics.drawCenteredString(font, "Actor: " + npc.getDisplayNameText(), width / 2, top + 34, 0xA8D8FF);
         graphics.drawString(font, "Performance", left + 24, top + 52, 0xA0D8A0);
         graphics.drawString(font, "Blocking, effects & transport", left + 24, top + 180, 0xA0D8A0);
-        graphics.drawString(font, "Modded vehicle support depends on its passenger/physics API.", left + 24, top + 346, 0xAAAAAA);
+        graphics.drawString(font, "Shot: 6 damage, 24-block range, short cooldown.", left + 24, top + 346, 0xAAAAAA);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
