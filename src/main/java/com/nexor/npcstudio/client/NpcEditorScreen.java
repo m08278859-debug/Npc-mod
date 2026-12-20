@@ -1,6 +1,7 @@
 package com.nexor.npcstudio.client;
 
 import com.nexor.npcstudio.entity.StudioNpcEntity;
+import com.nexor.npcstudio.role.CharacterRole;
 import com.nexor.npcstudio.network.NetworkHandler;
 import com.nexor.npcstudio.network.SaveNpcDataPacket;
 import net.minecraft.client.Minecraft;
@@ -18,6 +19,7 @@ public class NpcEditorScreen extends Screen {
     private final StudioNpcEntity npc;
     private EditBox nameBox, roleBox, taskBox, dialogueBox, tradesBox;
     private EditBox scheduleBox, scenarioBox, textureBox;
+    private Button roleTypeButton;
     private String libraryStatus = "Texture library not scanned";
     private List<ResourceLocation> entityTextures = List.of();
     private int textureIndex;
@@ -34,7 +36,15 @@ public class NpcEditorScreen extends Screen {
         int left = (width - 560) / 2;
         int top = (height - 390) / 2;
         nameBox = field(left, top, 34, npc.getDisplayNameText(), 48);
-        roleBox = field(left, top, 60, npc.getRole(), 32);
+        roleBox = new EditBox(font, left + 130, top + 55, 250, 20, Component.literal("Тип персонажа"));
+        roleBox.setMaxLength(32);
+        roleBox.setValue(npc.getRole());
+        addRenderableWidget(roleBox);
+        roleTypeButton = Button.builder(roleTypeMessage(), b -> {
+            roleBox.setValue(CharacterRole.nextKey(roleBox.getValue()));
+            b.setMessage(roleTypeMessage());
+        }).bounds(left + 390, top + 55, 140, 20).build();
+        addRenderableWidget(roleTypeButton);
         taskBox = field(left, top, 86, npc.getTask(), 512);
         dialogueBox = field(left, top, 112, npc.getDialogue(), 1024);
         tradesBox = field(left, top, 138, npc.getTradesText(), 2048);
@@ -46,10 +56,17 @@ public class NpcEditorScreen extends Screen {
                 .bounds(left + 130, top + 246, 145, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Next entity texture"), b -> nextTexture())
                 .bounds(left + 282, top + 246, 150, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Save character"), b -> saveNpc())
-                .bounds(left + 160, top + 278, 115, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
-                .bounds(left + 282, top + 278, 115, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Сценарий съёмки"), b ->
+                        SceneTimelineScreen.openFromEditor(npc, this))
+                .bounds(left + 48, top + 278, 145, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Сохранить"), b -> saveNpc())
+                .bounds(left + 208, top + 278, 125, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Закрыть"), b -> onClose())
+                .bounds(left + 348, top + 278, 115, 20).build());
+    }
+
+    private Component roleTypeMessage() {
+        return Component.literal("Тип: " + CharacterRole.labelOf(roleBox == null ? npc.getRole() : roleBox.getValue()) + " →");
     }
 
     private EditBox field(int left, int top, int row, String value, int maxLength) {
@@ -95,7 +112,8 @@ public class NpcEditorScreen extends Screen {
         int top = (height - 390) / 2;
         g.drawCenteredString(font, title, width / 2, top + 10, 0xFFFFFF);
         g.drawString(font, "Name", left + 12, top + 40, 0xFFFFFF);
-        g.drawString(font, "Role", left + 12, top + 66, 0xFFFFFF);
+        g.drawString(font, "Role / Тип", left + 12, top + 66, 0xFFFFFF);
+        if (roleTypeButton != null) roleTypeButton.setMessage(roleTypeMessage());
         g.drawString(font, "Task / behavior", left + 12, top + 92, 0xFFFFFF);
         g.drawString(font, "Dialogue", left + 12, top + 118, 0xFFFFFF);
         g.drawString(font, "Legacy text offers (optional)", left + 12, top + 144, 0xFFFFFF);
@@ -104,10 +122,10 @@ public class NpcEditorScreen extends Screen {
         g.drawString(font, "Skin / texture ID", left + 12, top + 222, 0xFFFFFF);
         super.render(g, mouseX, mouseY, partialTick);
         g.drawString(font, libraryStatus, left + 12, top + 274, 0xB8D9FF);
-        g.drawString(font, "Roles: actor, extra, merchant, questgiver, companion", left + 12, top + 310, 0xA0D8A0);
-        g.drawString(font, "Dialogue: separate lines with |", left + 12, top + 324, 0xA0D8A0);
-        g.drawString(font, "SHIFT + right-click NPC with editor: visual trade slots", left + 12, top + 338, 0xA0D8A0);
-        g.drawString(font, "Three rows: item to pay + optional second item + item to receive.", left + 12, top + 352, 0xA0A0A0);
+        g.drawString(font, "Типы: обычный, жертва, злодей, герой, помощники, добрый/злой", left + 12, top + 310, 0xA0D8A0);
+        g.drawString(font, "Также: под прикрытием, предатель, агент, детектив, свидетель и другие", left + 12, top + 324, 0xA0D8A0);
+        g.drawString(font, "Роль не ограничивает сценарий, задачи или реплики персонажа.", left + 12, top + 338, 0xA0D8A0);
+        g.drawString(font, "Кнопка «Сценарий съёмки» открывает личный сценарий этого NPC.", left + 12, top + 352, 0xA0D8A0);
     }
 
     @Override

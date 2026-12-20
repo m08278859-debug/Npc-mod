@@ -13,16 +13,22 @@ import net.minecraft.network.chat.Component;
 /** Plain Russian text editor for longer synchronized actor scenes. */
 public class SceneTimelineScreen extends Screen {
     private final StudioNpcEntity npc;
+    private final Screen returnScreen;
     private EditBox scriptBox;
     private String status = "Готов к редактированию";
 
-    private SceneTimelineScreen(StudioNpcEntity npc) {
+    private SceneTimelineScreen(StudioNpcEntity npc, Screen returnScreen) {
         super(Component.literal("NEXOR — СЦЕНАРИЙ СЪЁМКИ"));
         this.npc = npc;
+        this.returnScreen = returnScreen;
     }
 
     public static void open(StudioNpcEntity npc) {
-        Minecraft.getInstance().setScreen(new SceneTimelineScreen(npc));
+        Minecraft.getInstance().setScreen(new SceneTimelineScreen(npc, null));
+    }
+
+    public static void openFromEditor(StudioNpcEntity npc, Screen editor) {
+        Minecraft.getInstance().setScreen(new SceneTimelineScreen(npc, editor));
     }
 
     @Override
@@ -37,25 +43,32 @@ public class SceneTimelineScreen extends Screen {
                 : npc.getSceneTimeline());
         addRenderableWidget(scriptBox);
 
-        addRenderableWidget(Button.builder(Component.literal("Сохранить для группы"), b -> send("save"))
+        addRenderableWidget(Button.builder(Component.literal("Сохранить этому NPC"), b -> send("save_one"))
                 .bounds(left + 20, top + 116, 195, 22).build());
-        addRenderableWidget(Button.builder(Component.literal("Запустить дубль"), b -> send("play"))
+        addRenderableWidget(Button.builder(Component.literal("Запустить этому NPC"), b -> send("play_one"))
                 .bounds(left + 232, top + 116, 195, 22).build());
-        addRenderableWidget(Button.builder(Component.literal("Остановить"), b -> send("stop"))
+        addRenderableWidget(Button.builder(Component.literal("Сохранить группе"), b -> send("save"))
                 .bounds(left + 445, top + 116, 195, 22).build());
+
+        addRenderableWidget(Button.builder(Component.literal("Запустить группе"), b -> send("play"))
+                .bounds(left + 20, top + 143, 195, 22).build());
+        addRenderableWidget(Button.builder(Component.literal("Остановить этого NPC"), b -> send("stop_one"))
+                .bounds(left + 232, top + 143, 195, 22).build());
+        addRenderableWidget(Button.builder(Component.literal("Остановить группу"), b -> send("stop"))
+                .bounds(left + 445, top + 143, 195, 22).build());
 
         addRenderableWidget(Button.builder(Component.literal("Приветствие"), b ->
                         scriptBox.setValue("Сразу актёр машет рукой. Через 2 секунды начинает говорить. Через 5 секунд возвращается в обычную позу."))
-                .bounds(left + 20, top + 154, 145, 22).build());
+                .bounds(left + 20, top + 176, 145, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Спор"), b ->
                         scriptBox.setValue("Сразу актёр сердится. Через 2 секунды указывает пальцем. Через 4 секунды громко говорит. Через 6 секунд пожимает плечами."))
-                .bounds(left + 178, top + 154, 145, 22).build());
+                .bounds(left + 178, top + 176, 145, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Реакция"), b ->
                         scriptBox.setValue("Сразу актёр задумался. Через 2 секунды удивляется. Через 4 секунды смеётся. Через 6 секунд кивает."))
-                .bounds(left + 335, top + 154, 145, 22).build());
+                .bounds(left + 335, top + 176, 145, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Подход"), b ->
                         scriptBox.setValue("Сразу актёр подходит к режиссёру. Через 3 секунды замирает на месте. Через 4 секунды приветствует."))
-                .bounds(left + 493, top + 154, 147, 22).build());
+                .bounds(left + 493, top + 176, 147, 22).build());
 
         addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose())
                 .bounds(left + 265, top + 258, 130, 22).build());
@@ -83,13 +96,13 @@ public class SceneTimelineScreen extends Screen {
                 left + 20, top + 38, 0xB8D9FF);
         graphics.drawString(font, "Например: «Сразу машет рукой. Через 2 секунды говорит. Потом удивляется».",
                 left + 20, top + 54, 0xB8D9FF);
+        graphics.drawString(font, "Личный сценарий сохраняется только у выбранного NPC; групповые кнопки применяют его ко всем рядом.",
+                left + 20, top + 204, 0xA0D8A0);
         graphics.drawString(font, "До 100 действий, длительность до 60 минут. Старый формат с тиками тоже работает.",
-                left + 20, top + 188, 0xA0D8A0);
+                left + 20, top + 220, 0xAAAAAA);
         graphics.drawString(font, "Действия: говорить, махать, указывать, удивляться, думать, злиться, грустить, смеяться.",
-                left + 20, top + 207, 0xAAAAAA);
-        graphics.drawString(font, "Также: кивнуть, пожать плечами, поднять руки, прыгнуть, замереть, подойти к режиссёру.",
-                left + 20, top + 224, 0xAAAAAA);
-        graphics.drawString(font, status, left + 20, top + 240, 0xE0E0E0);
+                left + 20, top + 234, 0xAAAAAA);
+        graphics.drawString(font, status, left + 20, top + 246, 0xE0E0E0);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
@@ -100,6 +113,7 @@ public class SceneTimelineScreen extends Screen {
 
     @Override
     public void onClose() {
-        CinematicDirectorScreen.open(npc);
+        if (returnScreen != null) Minecraft.getInstance().setScreen(returnScreen);
+        else CinematicDirectorScreen.open(npc);
     }
 }

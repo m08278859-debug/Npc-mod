@@ -1,6 +1,7 @@
 package com.nexor.npcstudio.client;
 
 import com.nexor.npcstudio.entity.StudioNpcEntity;
+import com.nexor.npcstudio.role.CharacterRole;
 import com.nexor.npcstudio.network.NetworkHandler;
 import com.nexor.npcstudio.network.TradeNpcPacket;
 import net.minecraft.client.Minecraft;
@@ -49,7 +50,7 @@ public class NpcInteractionScreen extends Screen {
         int left = (width - 430) / 2;
         int top = (height - 300) / 2;
         graphics.drawCenteredString(font, npc.getDisplayNameText(), width / 2, top + 14, 0xFFFFFF);
-        graphics.drawCenteredString(font, "Role: " + npc.getRole(), width / 2, top + 32, 0xA8CFFF);
+        graphics.drawCenteredString(font, "Роль: " + CharacterRole.labelOf(npc.getRole()), width / 2, top + 32, 0xA8CFFF);
 
         int y = top + 54;
         String dialogue = npc.getDialogue().isBlank()

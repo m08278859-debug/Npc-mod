@@ -13,7 +13,7 @@ import java.util.function.Supplier;
 
 /** Server-validated synchronized scene timeline controller. */
 public record SceneTimelinePacket(int entityId, String command, String script) {
-    private static final Set<String> COMMANDS = Set.of("save", "play", "stop");
+    private static final Set<String> COMMANDS = Set.of("save", "play", "stop", "save_one", "play_one", "stop_one");
 
     public static void encode(SceneTimelinePacket packet, FriendlyByteBuf buffer) {
         buffer.writeVarInt(packet.entityId);
@@ -33,10 +33,12 @@ public record SceneTimelinePacket(int entityId, String command, String script) {
 
             boolean holdingSlate = player.getMainHandItem().is(ModItems.DIRECTOR_SLATE.get())
                     || player.getOffhandItem().is(ModItems.DIRECTOR_SLATE.get());
-            if (!holdingSlate) return;
+            boolean holdingEditor = player.getMainHandItem().is(ModItems.NPC_EDITOR.get())
+                    || player.getOffhandItem().is(ModItems.NPC_EDITOR.get());
+            if (!holdingSlate && !holdingEditor) return;
 
             Entity selected = player.serverLevel().getEntity(packet.entityId);
-            if (!(selected instanceof StudioNpcEntity)
+            if (!(selected instanceof StudioNpcEntity selectedNpc)
                     || player.distanceToSqr(selected) > 24.0D * 24.0D) return;
 
             List<StudioNpcEntity> actors = player.serverLevel().getEntitiesOfClass(
@@ -46,9 +48,32 @@ public record SceneTimelinePacket(int entityId, String command, String script) {
             );
             if (actors.isEmpty()) return;
 
-            if (!packet.command.equals("stop") && !StudioNpcEntity.isValidSceneTimeline(packet.script)) {
+            boolean stopCommand = packet.command.equals("stop") || packet.command.equals("stop_one");
+            if (!stopCommand && !StudioNpcEntity.isValidSceneTimeline(packet.script)) {
                 player.displayClientMessage(net.minecraft.network.chat.Component.literal(
                         "Не понял текст сценария. Напиши обычную фразу: «через 2 секунды помашет рукой»."), true);
+                return;
+            }
+
+            if (packet.command.equals("save_one")) {
+                selectedNpc.setSceneTimeline(packet.script);
+                player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                        "Личный сценарий сохранён: " + selectedNpc.getDisplayNameText()), true);
+                return;
+            }
+            if (packet.command.equals("play_one")) {
+                selectedNpc.setSceneTimeline(packet.script);
+                selectedNpc.setSceneTimelineDestination(player.position());
+                boolean started = selectedNpc.startSceneTimeline();
+                player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                        started ? "Личный сценарий запущен: " + selectedNpc.getDisplayNameText()
+                                : "Не удалось запустить сценарий этого NPC."), true);
+                return;
+            }
+            if (packet.command.equals("stop_one")) {
+                selectedNpc.stopSceneTimeline();
+                player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                        "Личный сценарий остановлен: " + selectedNpc.getDisplayNameText()), true);
                 return;
             }
 
