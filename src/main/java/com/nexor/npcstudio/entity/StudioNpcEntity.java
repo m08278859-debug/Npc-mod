@@ -3,7 +3,10 @@ package com.nexor.npcstudio.entity;
 import com.nexor.npcstudio.behavior.BehaviorMode;
 import com.nexor.npcstudio.behavior.NpcBehaviorEngine;
 import com.nexor.npcstudio.behavior.NpcScheduleEngine;
+import com.nexor.npcstudio.client.NpcInteractionScreen;
 import com.nexor.npcstudio.registry.ModEntities;
+import com.nexor.npcstudio.registry.ModItems;
+import com.nexor.npcstudio.trade.NpcTradeOffer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -13,6 +16,7 @@ import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
@@ -24,14 +28,19 @@ import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
 import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
 import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraftforge.api.distmarker.Dist;
+import net.minecraftforge.fml.DistExecutor;
 
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.List;
 
 public class StudioNpcEntity extends PathfinderMob {
     private static final String DEFAULT_TEXTURE = "minecraft:textures/entity/villager/villager.png";
@@ -44,6 +53,12 @@ public class StudioNpcEntity extends PathfinderMob {
     private static final EntityDataAccessor<String> SCENARIO =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> TEXTURE =
+            SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> ROLE =
+            SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> DIALOGUE =
+            SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> TRADES =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
 
     private BehaviorMode behaviorMode = BehaviorMode.WANDER;
@@ -73,6 +88,9 @@ public class StudioNpcEntity extends PathfinderMob {
         entityData.define(SCHEDULE, "");
         entityData.define(SCENARIO, "");
         entityData.define(TEXTURE, DEFAULT_TEXTURE);
+        entityData.define(ROLE, "actor");
+        entityData.define(DIALOGUE, "");
+        entityData.define(TRADES, "");
     }
 
     @Override
@@ -87,6 +105,15 @@ public class StudioNpcEntity extends PathfinderMob {
     }
 
     @Override
+    public InteractionResult mobInteract(Player player, InteractionHand hand) {
+        if (player.getItemInHand(hand).is(ModItems.NPC_EDITOR.get())) return InteractionResult.PASS;
+        if (level().isClientSide) {
+            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> NpcInteractionScreen.open(this));
+        }
+        return InteractionResult.sidedSuccess(level().isClientSide);
+    }
+
+    @Override
     public void tick() {
         super.tick();
         if (!level().isClientSide && tickCount % 20 == 0) {
@@ -95,12 +122,21 @@ public class StudioNpcEntity extends PathfinderMob {
         }
     }
 
-    public void setProfile(String name, String task, String schedule, String scenario, String texture) {
+    public void setProfile(String name, String task, String schedule, String scenario, String texture,
+                           String role, String dialogue, String trades) {
         setDisplayName(name);
         setTask(task);
         entityData.set(SCHEDULE, clean(schedule, 128, ""));
         entityData.set(SCENARIO, clean(scenario, 2048, ""));
         setTexturePath(texture);
+        setRole(role);
+        entityData.set(DIALOGUE, clean(dialogue, 1024, ""));
+        entityData.set(TRADES, clean(trades, 2048, ""));
+    }
+
+    /** Kept for older internal callers; new saves should use the extended profile. */
+    public void setProfile(String name, String task, String schedule, String scenario, String texture) {
+        setProfile(name, task, schedule, scenario, texture, "actor", "", "");
     }
 
     public void setDisplayName(String value) {
@@ -121,6 +157,50 @@ public class StudioNpcEntity extends PathfinderMob {
     public String getTask() { return entityData.get(TASK); }
     public String getSchedule() { return entityData.get(SCHEDULE); }
     public String getScenario() { return entityData.get(SCENARIO); }
+
+    public void setRole(String value) {
+        String safe = clean(value, 32, "actor");
+        entityData.set(ROLE, safe.isBlank() ? "actor" : safe);
+    }
+
+    public String getRole() { return entityData.get(ROLE); }
+    public String getDialogue() { return entityData.get(DIALOGUE); }
+    public String getTradesText() { return entityData.get(TRADES); }
+
+    public List<NpcTradeOffer> getTradeOffers() {
+        return NpcTradeOffer.parseAll(getTradesText());
+    }
+
+    public boolean executeTrade(Player player, int offerIndex) {
+        if (level().isClientSide || !isAlive() || player == null || player.isSpectator()
+                || player.distanceToSqr(this) > 64.0D * 64.0D) return false;
+
+        List<NpcTradeOffer> offers = getTradeOffers();
+        if (offerIndex < 0 || offerIndex >= offers.size()) return false;
+        NpcTradeOffer offer = offers.get(offerIndex);
+        Inventory inventory = player.getInventory();
+
+        int available = 0;
+        for (ItemStack stack : inventory.items) {
+            if (stack.is(offer.paymentItem())) available += stack.getCount();
+        }
+        if (available < offer.paymentCount()) return false;
+
+        int remaining = offer.paymentCount();
+        for (int slot = 0; slot < inventory.items.size() && remaining > 0; slot++) {
+            ItemStack stack = inventory.items.get(slot);
+            if (!stack.is(offer.paymentItem())) continue;
+            int removed = Math.min(remaining, stack.getCount());
+            stack.shrink(removed);
+            remaining -= removed;
+            if (stack.isEmpty()) inventory.items.set(slot, ItemStack.EMPTY);
+        }
+
+        ItemStack result = new ItemStack(offer.resultItem(), offer.resultCount());
+        if (!inventory.add(result)) player.drop(result, false);
+        player.displayClientMessage(Component.literal("Обмен выполнен: " + offer.displayText()), true);
+        return true;
+    }
 
     public boolean shouldAttackHostiles() {
         return NpcBehaviorEngine.shouldAttackHostiles(getTask());
@@ -166,13 +246,18 @@ public class StudioNpcEntity extends PathfinderMob {
         tag.putString("NexorSchedule", getSchedule());
         tag.putString("NexorScenario", getScenario());
         tag.putString("NexorTexture", getTexturePath());
+        tag.putString("NexorRole", getRole());
+        tag.putString("NexorDialogue", getDialogue());
+        tag.putString("NexorTrades", getTradesText());
     }
 
     @Override
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         setProfile(tag.getString("NexorDisplayName"), tag.getString("NexorTask"),
-                tag.getString("NexorSchedule"), tag.getString("NexorScenario"), tag.getString("NexorTexture"));
+                tag.getString("NexorSchedule"), tag.getString("NexorScenario"),
+                tag.getString("NexorTexture"), tag.getString("NexorRole"),
+                tag.getString("NexorDialogue"), tag.getString("NexorTrades"));
     }
 
     private static final class AttackHostilesGoal extends Goal {
@@ -203,9 +288,7 @@ public class StudioNpcEntity extends PathfinderMob {
         }
 
         @Override
-        public void start() {
-            attackCooldown = 0;
-        }
+        public void start() { attackCooldown = 0; }
 
         @Override
         public void tick() {
@@ -235,19 +318,13 @@ public class StudioNpcEntity extends PathfinderMob {
     private static final class OpenWoodenDoorsGoal extends Goal {
         private final StudioNpcEntity npc;
 
-        private OpenWoodenDoorsGoal(StudioNpcEntity npc) {
-            this.npc = npc;
-        }
+        private OpenWoodenDoorsGoal(StudioNpcEntity npc) { this.npc = npc; }
 
         @Override
-        public boolean canUse() {
-            return npc.shouldOpenWoodenDoors();
-        }
+        public boolean canUse() { return npc.shouldOpenWoodenDoors(); }
 
         @Override
-        public boolean canContinueToUse() {
-            return npc.shouldOpenWoodenDoors();
-        }
+        public boolean canContinueToUse() { return npc.shouldOpenWoodenDoors(); }
 
         @Override
         public void tick() {

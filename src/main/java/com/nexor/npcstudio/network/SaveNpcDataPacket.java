@@ -10,7 +10,7 @@ import net.minecraftforge.network.NetworkEvent;
 import java.util.function.Supplier;
 
 public record SaveNpcDataPacket(int entityId, String name, String task, String schedule,
-                                String scenario, String texture) {
+                                String scenario, String texture, String role, String dialogue, String trades) {
     public static void encode(SaveNpcDataPacket p, FriendlyByteBuf b) {
         b.writeVarInt(p.entityId);
         b.writeUtf(p.name, 48);
@@ -18,11 +18,15 @@ public record SaveNpcDataPacket(int entityId, String name, String task, String s
         b.writeUtf(p.schedule, 128);
         b.writeUtf(p.scenario, 2048);
         b.writeUtf(p.texture, 256);
+        b.writeUtf(p.role, 32);
+        b.writeUtf(p.dialogue, 1024);
+        b.writeUtf(p.trades, 2048);
     }
 
     public static SaveNpcDataPacket decode(FriendlyByteBuf b) {
         return new SaveNpcDataPacket(b.readVarInt(), b.readUtf(48), b.readUtf(512),
-                b.readUtf(128), b.readUtf(2048), b.readUtf(256));
+                b.readUtf(128), b.readUtf(2048), b.readUtf(256),
+                b.readUtf(32), b.readUtf(1024), b.readUtf(2048));
     }
 
     public static void handle(SaveNpcDataPacket p, Supplier<NetworkEvent.Context> supplier) {
@@ -35,7 +39,8 @@ public record SaveNpcDataPacket(int entityId, String name, String task, String s
             if (!holdingEditor) return;
             Entity entity = player.serverLevel().getEntity(p.entityId);
             if (entity instanceof StudioNpcEntity npc && player.distanceToSqr(npc) <= 64.0D * 64.0D) {
-                npc.setProfile(p.name, p.task, p.schedule, p.scenario, p.texture);
+                npc.setProfile(p.name, p.task, p.schedule, p.scenario, p.texture,
+                        p.role, p.dialogue, p.trades);
             }
         });
         ctx.setPacketHandled(true);

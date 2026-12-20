@@ -16,13 +16,14 @@ import java.util.List;
 
 public class NpcEditorScreen extends Screen {
     private final StudioNpcEntity npc;
-    private EditBox nameBox, taskBox, scheduleBox, scenarioBox, textureBox;
+    private EditBox nameBox, roleBox, taskBox, dialogueBox, tradesBox;
+    private EditBox scheduleBox, scenarioBox, textureBox;
     private String libraryStatus = "Texture library not scanned";
     private List<ResourceLocation> entityTextures = List.of();
     private int textureIndex;
 
     private NpcEditorScreen(StudioNpcEntity npc) {
-        super(Component.literal("NEXOR NPC STUDIO"));
+        super(Component.literal("NEXOR NPC STUDIO — CHARACTER EDITOR"));
         this.npc = npc;
     }
 
@@ -32,26 +33,29 @@ public class NpcEditorScreen extends Screen {
 
     @Override
     protected void init() {
-        int left = (width - 390) / 2;
-        int top = (height - 300) / 2;
+        int left = (width - 560) / 2;
+        int top = (height - 390) / 2;
         nameBox = field(left, top, 34, npc.getDisplayNameText(), 48);
-        taskBox = field(left, top, 62, npc.getTask(), 512);
-        scheduleBox = field(left, top, 90, npc.getSchedule(), 128);
-        scenarioBox = field(left, top, 118, npc.getScenario(), 2048);
-        textureBox = field(left, top, 146, npc.getTexturePath(), 256);
+        roleBox = field(left, top, 60, npc.getRole(), 32);
+        taskBox = field(left, top, 86, npc.getTask(), 512);
+        dialogueBox = field(left, top, 112, npc.getDialogue(), 1024);
+        tradesBox = field(left, top, 138, npc.getTradesText(), 2048);
+        scheduleBox = field(left, top, 164, npc.getSchedule(), 128);
+        scenarioBox = field(left, top, 190, npc.getScenario(), 2048);
+        textureBox = field(left, top, 216, npc.getTexturePath(), 256);
 
         addRenderableWidget(Button.builder(Component.literal("Scan mod textures"), b -> scanTextures())
-                .bounds(left + 110, top + 174, 130, 20).build());
+                .bounds(left + 130, top + 246, 145, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Next entity texture"), b -> nextTexture())
-                .bounds(left + 246, top + 174, 130, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Save NPC"), b -> saveNpc())
-                .bounds(left + 110, top + 222, 126, 20).build());
+                .bounds(left + 282, top + 246, 150, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Save character"), b -> saveNpc())
+                .bounds(left + 160, top + 278, 115, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
-                .bounds(left + 250, top + 222, 126, 20).build());
+                .bounds(left + 282, top + 278, 115, 20).build());
     }
 
     private EditBox field(int left, int top, int row, String value, int maxLength) {
-        EditBox box = new EditBox(font, left + 110, top + row - 5, 266, 20, Component.empty());
+        EditBox box = new EditBox(font, left + 130, top + row - 5, 400, 20, Component.empty());
         box.setMaxLength(maxLength);
         box.setValue(value == null ? "" : value);
         addRenderableWidget(box);
@@ -81,30 +85,31 @@ public class NpcEditorScreen extends Screen {
     private void saveNpc() {
         NetworkHandler.CHANNEL.sendToServer(new SaveNpcDataPacket(
                 npc.getId(), nameBox.getValue(), taskBox.getValue(), scheduleBox.getValue(),
-                scenarioBox.getValue(), textureBox.getValue()));
+                scenarioBox.getValue(), textureBox.getValue(), roleBox.getValue(),
+                dialogueBox.getValue(), tradesBox.getValue()));
         onClose();
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         renderBackground(g);
-        int left = (width - 390) / 2;
-        int top = (height - 300) / 2;
+        int left = (width - 560) / 2;
+        int top = (height - 390) / 2;
         g.drawCenteredString(font, title, width / 2, top + 10, 0xFFFFFF);
-        g.drawString(font, "NPC name", left + 12, top + 40, 0xFFFFFF);
-        g.drawString(font, "Task / behavior", left + 12, top + 68, 0xFFFFFF);
-        g.drawString(font, "Schedule", left + 12, top + 96, 0xFFFFFF);
-        g.drawString(font, "Scenario notes", left + 12, top + 124, 0xFFFFFF);
-        g.drawString(font, "Texture resource", left + 12, top + 152, 0xFFFFFF);
+        g.drawString(font, "Name", left + 12, top + 40, 0xFFFFFF);
+        g.drawString(font, "Role", left + 12, top + 66, 0xFFFFFF);
+        g.drawString(font, "Task / behavior", left + 12, top + 92, 0xFFFFFF);
+        g.drawString(font, "Dialogue", left + 12, top + 118, 0xFFFFFF);
+        g.drawString(font, "Trade offers", left + 12, top + 144, 0xFFFFFF);
+        g.drawString(font, "Schedule", left + 12, top + 170, 0xFFFFFF);
+        g.drawString(font, "Scene notes", left + 12, top + 196, 0xFFFFFF);
+        g.drawString(font, "Texture ID", left + 12, top + 222, 0xFFFFFF);
         super.render(g, mouseX, mouseY, partialTick);
-        g.drawString(font, libraryStatus, left + 12, top + 202, 0xB8D9FF);
-        g.drawString(font, "Texture IDs use namespace:textures/...png", left + 12, top + 213, 0xA0A0A0);
-        g.drawString(font, "Examples: ходи; открывай двери; убивай зомби",
-                left + 12, top + 266, 0xA0D8A0);
-        g.drawString(font, "Attack mode targets hostile Minecraft mobs only.",
-                left + 12, top + 279, 0xA0A0A0);
-        g.drawString(font, "Schedule example: 06:00=гуляй; 12:00=стой; 18:00=следуй",
-                left + 12, top + 292, 0xA0D8A0);
+        g.drawString(font, libraryStatus, left + 12, top + 274, 0xB8D9FF);
+        g.drawString(font, "Roles: actor, extra, merchant, questgiver, companion", left + 12, top + 310, 0xA0D8A0);
+        g.drawString(font, "Dialogue: separate lines with |", left + 12, top + 324, 0xA0D8A0);
+        g.drawString(font, "Trade: minecraft:emerald*3>minecraft:bread*8; ...", left + 12, top + 338, 0xA0D8A0);
+        g.drawString(font, "Scene notes store the character's script and acting cues.", left + 12, top + 352, 0xA0A0A0);
     }
 
     @Override

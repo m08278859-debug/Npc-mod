@@ -26,62 +26,34 @@ public final class NpcBehaviorEngine {
         return null;
     }
 
-    /** Enables the in-game hostile-mob combat action when the task asks for it. */
     public static boolean shouldAttackHostiles(String instruction) {
         String text = normalize(instruction);
-        return has(text, "убивай", "убить", "убивай всех", "уничтожай",
-                "атакуй", "атаковать", "нападай", "бей мобов", "kill", "attack");
+        return has(text, "убивай", "убить", "уничтожай", "атакуй",
+                "атаковать", "нападай", "бей мобов", "kill", "attack");
     }
 
-    /** Enables opening nearby wooden doors while the NPC is carrying out its task. */
     public static boolean shouldOpenWoodenDoors(String instruction) {
         String text = normalize(instruction);
-        return (has(text, "открой", "открывай", "открывает", "open") && has(text, "двер"))
-                || has(text, "открывай там", "открывает там");
+        return has(text, "открой двери", "открывай двери", "открой дверь",
+                "открывай дверь", "open doors", "open door");
     }
 
-    /**
-     * Optional target words narrow the command to named hostile mob families.
-     * With no recognized target word, any hostile Monster is eligible.
-     */
+    /** Optional mob names narrow the target set; otherwise any hostile Monster is eligible. */
     public static boolean matchesHostileTarget(String instruction, Monster target) {
         String text = normalize(instruction);
         ResourceLocation id = BuiltInRegistries.ENTITY_TYPE.getKey(target.getType());
         String path = id == null ? "" : id.getPath();
 
-        boolean hasSpecificTarget = false;
+        boolean specific = false;
         boolean matches = false;
-
-        if (has(text, "зомби")) {
-            hasSpecificTarget = true;
-            matches |= path.contains("zombie");
-        }
-        if (has(text, "скелет")) {
-            hasSpecificTarget = true;
-            matches |= path.contains("skeleton") || path.contains("stray");
-        }
-        if (has(text, "крипер")) {
-            hasSpecificTarget = true;
-            matches |= path.contains("creeper");
-        }
-        if (has(text, "паук")) {
-            hasSpecificTarget = true;
-            matches |= path.contains("spider");
-        }
-        if (has(text, "ведьм")) {
-            hasSpecificTarget = true;
-            matches |= path.contains("witch");
-        }
-        if (has(text, "эндермен")) {
-            hasSpecificTarget = true;
-            matches |= path.contains("enderman");
-        }
-        if (has(text, "пиглин")) {
-            hasSpecificTarget = true;
-            matches |= path.contains("piglin");
-        }
-
-        return !hasSpecificTarget || matches;
+        if (has(text, "зомби")) { specific = true; matches |= path.contains("zombie"); }
+        if (has(text, "скелет")) { specific = true; matches |= path.contains("skeleton") || path.contains("stray"); }
+        if (has(text, "крипер")) { specific = true; matches |= path.contains("creeper"); }
+        if (has(text, "паук")) { specific = true; matches |= path.contains("spider"); }
+        if (has(text, "ведьм")) { specific = true; matches |= path.contains("witch"); }
+        if (has(text, "эндермен")) { specific = true; matches |= path.contains("enderman"); }
+        if (has(text, "пиглин")) { specific = true; matches |= path.contains("piglin"); }
+        return !specific || matches;
     }
 
     private static String normalize(String instruction) {

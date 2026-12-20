@@ -1,0 +1,77 @@
+package com.nexor.npcstudio.client;
+
+import com.nexor.npcstudio.entity.StudioNpcEntity;
+import com.nexor.npcstudio.network.NetworkHandler;
+import com.nexor.npcstudio.network.TradeNpcPacket;
+import com.nexor.npcstudio.trade.NpcTradeOffer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.util.FormattedCharSequence;
+
+import java.util.List;
+
+/** Player-facing conversation and trading screen for a configured NPC. */
+public class NpcInteractionScreen extends Screen {
+    private final StudioNpcEntity npc;
+    private List<NpcTradeOffer> offers = List.of();
+
+    private NpcInteractionScreen(StudioNpcEntity npc) {
+        super(Component.literal(npc.getDisplayNameText()));
+        this.npc = npc;
+    }
+
+    public static void open(StudioNpcEntity npc) {
+        Minecraft.getInstance().setScreen(new NpcInteractionScreen(npc));
+    }
+
+    @Override
+    protected void init() {
+        offers = npc.getTradeOffers();
+        int left = (width - 430) / 2;
+        int top = (height - 300) / 2;
+
+        for (int i = 0; i < offers.size() && i < 6; i++) {
+            final int offerIndex = i;
+            addRenderableWidget(Button.builder(Component.literal(offers.get(i).displayText()),
+                            button -> NetworkHandler.CHANNEL.sendToServer(
+                                    new TradeNpcPacket(npc.getId(), offerIndex)))
+                    .bounds(left + 25, top + 150 + i * 24, 380, 20).build());
+        }
+        addRenderableWidget(Button.builder(Component.literal("Close"), button -> onClose())
+                .bounds(left + 155, top + 278, 120, 20).build());
+    }
+
+    @Override
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        renderBackground(graphics);
+        int left = (width - 430) / 2;
+        int top = (height - 300) / 2;
+        graphics.drawCenteredString(font, npc.getDisplayNameText(), width / 2, top + 14, 0xFFFFFF);
+        graphics.drawCenteredString(font, "Role: " + npc.getRole(), width / 2, top + 32, 0xA8CFFF);
+
+        int y = top + 54;
+        String dialogue = npc.getDialogue().isBlank()
+                ? "No dialogue configured yet."
+                : npc.getDialogue().replace('|', '\n');
+        for (String line : dialogue.split("\\n")) {
+            for (FormattedCharSequence wrapped : font.split(Component.literal(line), 390)) {
+                graphics.drawString(font, wrapped, left + 20, y, 0xFFFFFF);
+                y += 12;
+                if (y > top + 132) break;
+            }
+            if (y > top + 132) break;
+        }
+
+        graphics.drawString(font, offers.isEmpty() ? "No trade offers." : "Trade — choose an offer:",
+                left + 25, top + 137, 0xA0D8A0);
+        super.render(graphics, mouseX, mouseY, partialTick);
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+}
