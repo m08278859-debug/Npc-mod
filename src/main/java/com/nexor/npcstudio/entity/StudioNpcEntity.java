@@ -32,6 +32,8 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -81,6 +83,8 @@ public class StudioNpcEntity extends PathfinderMob {
     };
 
     private BehaviorMode behaviorMode = BehaviorMode.WANDER;
+    private Vec3 stageVehicleTarget;
+    private boolean stageVehicleDriving;
 
     public StudioNpcEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -139,6 +143,7 @@ public class StudioNpcEntity extends PathfinderMob {
     @Override
     public void tick() {
         super.tick();
+        if (!level().isClientSide) tickStageVehicleDriver();
         if (!level().isClientSide && tickCount % 20 == 0) {
             BehaviorMode scheduledMode = NpcScheduleEngine.resolve(getSchedule(), level().getDayTime());
             behaviorMode = scheduledMode != null ? scheduledMode : NpcBehaviorEngine.interpret(getTask());
@@ -190,7 +195,7 @@ public class StudioNpcEntity extends PathfinderMob {
     public String getStagePose() { return entityData.get(STAGE_POSE); }
     public void setStagePose(String value) {
         String pose = switch (value == null ? "" : value) {
-            case "talk", "point", "surprised", "wave", "think", "walk" -> value;
+            case "talk", "point", "surprised", "wave", "think", "walk", "aim", "recoil" -> value;
             default -> "idle";
         };
         entityData.set(STAGE_POSE, pose);
@@ -201,6 +206,49 @@ public class StudioNpcEntity extends PathfinderMob {
         setNoAi(locked);
         if (locked) getNavigation().stop();
     }
+
+
+    /** Starts a generic cinematic driver fallback for rideable mod entities. */
+    public boolean startVehicleDriveTo(Vec3 target) {
+        if (level().isClientSide || target == null || !isPassenger() || getVehicle() == null) return false;
+        stageVehicleTarget = new Vec3(target.x, getVehicle().getY(), target.z);
+        stageVehicleDriving = true;
+        setStageLocked(false);
+        return true;
+    }
+
+    public void stopVehicleDrive() {
+        stageVehicleDriving = false;
+        stageVehicleTarget = null;
+        Entity vehicle = getVehicle();
+        if (vehicle != null) {
+            Vec3 velocity = vehicle.getDeltaMovement();
+            vehicle.setDeltaMovement(0.0D, velocity.y, 0.0D);
+        }
+    }
+
+    private void tickStageVehicleDriver() {
+        if (!stageVehicleDriving) return;
+        Entity vehicle = getVehicle();
+        if (vehicle == null || stageVehicleTarget == null || !vehicle.isAlive()) {
+            stopVehicleDrive();
+            return;
+        }
+        Vec3 delta = stageVehicleTarget.subtract(vehicle.position());
+        Vec3 flat = new Vec3(delta.x, 0.0D, delta.z);
+        double distance = flat.length();
+        if (distance < 1.8D) {
+            stopVehicleDrive();
+            return;
+        }
+        Vec3 direction = flat.normalize();
+        float yaw = (float) (Math.atan2(-direction.x, direction.z) * (180.0D / Math.PI));
+        vehicle.setYRot(yaw);
+        vehicle.setDeltaMovement(direction.x * 0.18D, vehicle.getDeltaMovement().y,
+                direction.z * 0.18D);
+    }
+
+    public boolean isStageVehicleDriving() { return stageVehicleDriving; }
 
     private void syncTradePreview() {
         List<String> labels = new ArrayList<>();

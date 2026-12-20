@@ -4,6 +4,12 @@ import com.nexor.npcstudio.entity.StudioNpcEntity;
 import com.nexor.npcstudio.registry.ModItems;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -16,7 +22,8 @@ import java.util.function.Supplier;
 /** Server-validated film-set cues. No combat or damage actions are exposed here. */
 public record StageCuePacket(int entityId, String action) {
     private static final Set<String> ALLOWED = Set.of(
-            "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think",
+            "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think", "film_aim", "film_shot",
+            "vehicle_board", "vehicle_drive_to_look", "vehicle_stop", "vehicle_exit",
             "hold", "release", "face_director", "walk_to_director", "clap", "marker"
     );
 
@@ -27,6 +34,81 @@ public record StageCuePacket(int entityId, String action) {
 
     public static StageCuePacket decode(net.minecraft.network.FriendlyByteBuf buffer) {
         return new StageCuePacket(buffer.readVarInt(), buffer.readUtf(32));
+    }
+
+
+    private static void playFilmShot(StudioNpcEntity npc) {
+        // A purely theatrical take cue: short particles and a sound, with no projectile or damage.
+        npc.setStagePose("recoil");
+        Vec3 direction = npc.getLookAngle().normalize();
+        Vec3 muzzle = npc.getEyePosition().add(direction.scale(0.48D)).add(0.0D, -0.18D, 0.0D);
+        npc.level().playSound(null, npc.blockPosition(), SoundEvents.CROSSBOW_SHOOT,
+                SoundSource.PLAYERS, 0.8F, 0.9F + npc.getRandom().nextFloat() * 0.2F);
+        npc.level().sendParticles(ParticleTypes.FLASH, muzzle.x, muzzle.y, muzzle.z,
+                1, 0.02D, 0.02D, 0.02D, 0.0D);
+        npc.level().sendParticles(ParticleTypes.SMOKE, muzzle.x, muzzle.y, muzzle.z,
+                5, 0.04D, 0.04D, 0.04D, 0.01D);
+
+        Vec3 end = muzzle.add(direction.scale(24.0D));
+        HitResult hit = npc.level().clip(new ClipContext(muzzle, end,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, npc));
+        if (hit.getType() == HitResult.Type.BLOCK && hit instanceof BlockHitResult blockHit) {
+            Vec3 point = blockHit.getLocation();
+            npc.level().sendParticles(ParticleTypes.CRIT, point.x, point.y, point.z,
+                    8, 0.08D, 0.08D, 0.08D, 0.02D);
+            npc.level().sendParticles(ParticleTypes.SMOKE, point.x, point.y, point.z,
+                    4, 0.06D, 0.06D, 0.06D, 0.01D);
+        }
+    }
+
+    private static void boardNearestModVehicle(ServerPlayer player, StudioNpcEntity npc) {
+        if (npc.isPassenger()) {
+            player.displayClientMessage(net.minecraft.network.chat.Component.literal("Персонаж уже находится в транспорте."), true);
+            return;
+        }
+        Entity vehicle = player.serverLevel().getEntities(npc, npc.getBoundingBox().inflate(12.0D),
+                        candidate -> isLikelyModVehicle(candidate) && candidate.isAlive()
+                                && !candidate.isPassenger() && candidate.getPassengers().isEmpty())
+                .stream().min(java.util.Comparator.comparingDouble(npc::distanceToSqr)).orElse(null);
+        if (vehicle == null || !npc.startRiding(vehicle, true)) {
+            player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                    "Рядом нет транспорта, который разрешает посадку NPC. У некоторых модов водитель поддерживает только игрока."), true);
+            return;
+        }
+        npc.setStagePose("idle");
+        player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                "Персонаж сел в транспорт. Для движения укажи точку прицелом."), true);
+    }
+
+    private static boolean isLikelyModVehicle(Entity entity) {
+        if (entity instanceof StudioNpcEntity || entity instanceof net.minecraft.world.entity.LivingEntity
+                || entity instanceof net.minecraft.world.entity.item.ItemEntity
+                || entity instanceof net.minecraft.world.entity.projectile.Projectile) return false;
+        var id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
+        if (id == null || id.getNamespace().equals("minecraft")) return false;
+        String path = id.getPath().toLowerCase(java.util.Locale.ROOT);
+        return path.contains("car") || path.contains("vehicle") || path.contains("jeep")
+                || path.contains("truck") || path.contains("bus") || path.contains("bike")
+                || path.contains("motor") || path.contains("van") || path.contains("plane")
+                || path.contains("aircraft") || path.contains("tractor") || path.contains("racing")
+                || path.contains("sedan") || path.contains("suv");
+    }
+
+    private static void driveVehicleToLook(ServerPlayer player, StudioNpcEntity npc) {
+        if (!npc.isPassenger() || npc.getVehicle() == null) {
+            player.displayClientMessage(net.minecraft.network.chat.Component.literal("Сначала посади NPC в машину."), true);
+            return;
+        }
+        Vec3 start = player.getEyePosition();
+        Vec3 end = start.add(player.getLookAngle().scale(32.0D));
+        HitResult hit = player.serverLevel().clip(new ClipContext(start, end,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, player));
+        Vec3 destination = hit.getType() == HitResult.Type.BLOCK
+                ? hit.getLocation() : end;
+        if (npc.startVehicleDriveTo(destination)) {
+            player.displayClientMessage(net.minecraft.network.chat.Component.literal(
+                    "Команда движения передана. Универсальное управление зависит от физики конкретного мода транспорта."), true);
+        }
     }
 
     public static void handle(StageCuePacket packet, Supplier<NetworkEvent.Context> supplier) {
@@ -48,6 +130,15 @@ public record StageCuePacket(int entityId, String action) {
                 case "pose_surprised" -> npc.setStagePose("surprised");
                 case "pose_wave" -> npc.setStagePose("wave");
                 case "pose_think" -> npc.setStagePose("think");
+                case "film_aim" -> npc.setStagePose("aim");
+                case "film_shot" -> playFilmShot(npc);
+                case "vehicle_board" -> boardNearestModVehicle(player, npc);
+                case "vehicle_drive_to_look" -> driveVehicleToLook(player, npc);
+                case "vehicle_stop" -> npc.stopVehicleDrive();
+                case "vehicle_exit" -> {
+                    npc.stopVehicleDrive();
+                    if (npc.isPassenger()) npc.stopRiding();
+                }
                 case "hold" -> {
                     npc.setStagePose("idle");
                     npc.setStageLocked(true);

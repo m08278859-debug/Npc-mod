@@ -25,7 +25,7 @@ public class CinematicDirectorScreen extends Screen {
     @Override
     protected void init() {
         int left = (width - 440) / 2;
-        int top = (height - 300) / 2;
+        int top = (height - 390) / 2;
         int col1 = left + 24;
         int col2 = left + 226;
         int w = 190;
@@ -43,9 +43,15 @@ public class CinematicDirectorScreen extends Screen {
         addCue(col2, y + 124, w, "Walk to director", "walk_to_director");
         addCue(col1, y + 164, w, "CLAP — take cue", "clap");
         addCue(col2, y + 164, w, "Mark actor position", "marker");
+        addCue(col1, y + 192, w, "Cinematic aim", "film_aim");
+        addCue(col2, y + 192, w, "Film shot — no damage", "film_shot");
+        addCue(col1, y + 220, w, "Board nearby mod car", "vehicle_board");
+        addCue(col2, y + 220, w, "Drive to crosshair point", "vehicle_drive_to_look");
+        addCue(col1, y + 248, w, "Stop car", "vehicle_stop");
+        addCue(col2, y + 248, w, "Exit vehicle", "vehicle_exit");
 
         addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
-                .bounds(left + 160, top + 260, 120, 20).build());
+                .bounds(left + 160, top + 364, 120, 20).build());
     }
 
     private void addCue(int x, int y, int width, String label, String action) {
@@ -62,7 +68,8 @@ public class CinematicDirectorScreen extends Screen {
         graphics.drawCenteredString(font, "NEXOR CINEMATIC DIRECTOR", width / 2, top + 16, 0xFFFFFF);
         graphics.drawCenteredString(font, "Actor: " + npc.getDisplayNameText(), width / 2, top + 34, 0xA8D8FF);
         graphics.drawString(font, "Performance", left + 24, top + 52, 0xA0D8A0);
-        graphics.drawString(font, "Blocking & takes", left + 24, top + 180, 0xA0D8A0);
+        graphics.drawString(font, "Blocking, effects & transport", left + 24, top + 180, 0xA0D8A0);
+        graphics.drawString(font, "Modded vehicle support depends on its passenger/physics API.", left + 24, top + 346, 0xAAAAAA);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 

@@ -49,6 +49,15 @@ public class StudioNpcRenderer extends MobRenderer<StudioNpcEntity, StudioNpcRen
                     arms.xRot = -0.78F;
                     arms.yRot = (float) Math.sin(ageInTicks * 0.35F) * 0.22F;
                 }
+                case "aim" -> {
+                    arms.xRot = -0.62F;
+                    arms.yRot = 0.0F;
+                    head.xRot -= 0.04F;
+                }
+                case "recoil" -> {
+                    arms.xRot = -0.9F;
+                    head.xRot += 0.08F;
+                }
                 case "think" -> {
                     head.xRot += 0.12F;
                     head.yRot -= 0.16F;
