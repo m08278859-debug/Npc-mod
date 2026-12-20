@@ -69,7 +69,7 @@ public class CinematicDirectorScreen extends Screen {
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         int left = (width - 440) / 2;
-        int top = (height - 390) / 2;
+        int top = (height - 450) / 2;
         graphics.drawCenteredString(font, "NEXOR CINEMATIC DIRECTOR", width / 2, top + 16, 0xFFFFFF);
         graphics.drawCenteredString(font, "Actor: " + npc.getDisplayNameText(), width / 2, top + 34, 0xA8D8FF);
         graphics.drawString(font, "Performance", left + 24, top + 52, 0xA0D8A0);
