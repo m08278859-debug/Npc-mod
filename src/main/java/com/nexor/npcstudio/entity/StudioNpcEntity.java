@@ -191,13 +191,13 @@ public class StudioNpcEntity extends PathfinderMob {
                 labels.add(new NpcTradeOffer(first, second, result).displayText());
             }
         }
-        entityData.set(TRADE_PREVIEW, String.join("\\n", labels));
+        entityData.set(TRADE_PREVIEW, String.join("\n", labels));
     }
 
     public List<String> getTradeOfferLabels() {
         if (level().isClientSide) {
             String preview = entityData.get(TRADE_PREVIEW);
-            if (!preview.isBlank()) return List.of(preview.split("\\n"));
+            if (!preview.isBlank()) return List.of(preview.split("\\R"));
         }
         return getTradeOffers().stream().map(NpcTradeOffer::displayText).toList();
     }
