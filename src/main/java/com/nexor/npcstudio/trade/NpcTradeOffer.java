@@ -9,23 +9,27 @@ import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * One server-validated NPC trade. Text syntax: minecraft:emerald*3>minecraft:bread*8
- */
-public record NpcTradeOffer(Item paymentItem, int paymentCount, Item resultItem, int resultCount) {
+/** A trade can require one or two payment stacks and gives one result stack. */
+public record NpcTradeOffer(ItemStack paymentOne, ItemStack paymentTwo, ItemStack result) {
+    public NpcTradeOffer {
+        paymentOne = paymentOne.copy();
+        paymentTwo = paymentTwo.copy();
+        result = result.copy();
+    }
+
+    /** Legacy text parser retained for worlds made with earlier builds. */
     public static List<NpcTradeOffer> parseAll(String text) {
         List<NpcTradeOffer> offers = new ArrayList<>();
         if (text == null || text.isBlank()) return offers;
-
         for (String line : text.split("[;\\n]")) {
             if (offers.size() >= 8) break;
             String[] sides = line.trim().split(">", 2);
             if (sides.length != 2) continue;
             ItemStack payment = parseStack(sides[0]);
             ItemStack result = parseStack(sides[1]);
-            if (payment.isEmpty() || result.isEmpty()) continue;
-            offers.add(new NpcTradeOffer(payment.getItem(), payment.getCount(),
-                    result.getItem(), result.getCount()));
+            if (!payment.isEmpty() && !result.isEmpty()) {
+                offers.add(new NpcTradeOffer(payment, ItemStack.EMPTY, result));
+            }
         }
         return offers;
     }
@@ -34,10 +38,8 @@ public record NpcTradeOffer(Item paymentItem, int paymentCount, Item resultItem,
         if (specification == null) return ItemStack.EMPTY;
         int separator = specification.lastIndexOf('*');
         if (separator <= 0 || separator == specification.length() - 1) return ItemStack.EMPTY;
-
         ResourceLocation id = ResourceLocation.tryParse(specification.substring(0, separator).trim());
         if (id == null) return ItemStack.EMPTY;
-
         int count;
         try {
             count = Integer.parseInt(specification.substring(separator + 1).trim());
@@ -45,15 +47,17 @@ public record NpcTradeOffer(Item paymentItem, int paymentCount, Item resultItem,
             return ItemStack.EMPTY;
         }
         if (count < 1 || count > 64) return ItemStack.EMPTY;
-
         Item item = BuiltInRegistries.ITEM.get(id);
-        if (item == Items.AIR) return ItemStack.EMPTY;
-        return new ItemStack(item, count);
+        return item == Items.AIR ? ItemStack.EMPTY : new ItemStack(item, count);
     }
 
     public String displayText() {
-        String paymentName = new ItemStack(paymentItem).getHoverName().getString();
-        String resultName = new ItemStack(resultItem).getHoverName().getString();
-        return paymentCount + " x " + paymentName + "  →  " + resultCount + " x " + resultName;
+        StringBuilder payment = new StringBuilder(paymentOne.getCount() + " x "
+                + paymentOne.getHoverName().getString());
+        if (!paymentTwo.isEmpty()) {
+            payment.append(" + ").append(paymentTwo.getCount()).append(" x ")
+                    .append(paymentTwo.getHoverName().getString());
+        }
+        return payment + "  →  " + result.getCount() + " x " + result.getHoverName().getString();
     }
 }

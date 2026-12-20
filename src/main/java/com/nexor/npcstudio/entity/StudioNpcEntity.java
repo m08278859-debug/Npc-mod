@@ -17,6 +17,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
@@ -35,9 +36,8 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -60,6 +60,18 @@ public class StudioNpcEntity extends PathfinderMob {
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> TRADES =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+
+    // Three offers, each represented by two payment slots and one result slot.
+    private final SimpleContainer tradeContainer = new SimpleContainer(9) {
+        @Override
+        public void setChanged() {
+            super.setChanged();
+            if (!StudioNpcEntity.this.level().isClientSide
+                    && StudioNpcEntity.this.level().hasChunkAt(StudioNpcEntity.this.blockPosition())) {
+                StudioNpcEntity.this.level().getChunkAt(StudioNpcEntity.this.blockPosition()).setUnsaved(true);
+            }
+        }
+    };
 
     private BehaviorMode behaviorMode = BehaviorMode.WANDER;
 
@@ -108,7 +120,8 @@ public class StudioNpcEntity extends PathfinderMob {
     public InteractionResult mobInteract(Player player, InteractionHand hand) {
         if (player.getItemInHand(hand).is(ModItems.NPC_EDITOR.get())) return InteractionResult.PASS;
         if (level().isClientSide) {
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> NpcInteractionScreen.open(this));
+            net.minecraftforge.fml.DistExecutor.unsafeRunWhenOn(net.minecraftforge.api.distmarker.Dist.CLIENT,
+                    () -> () -> NpcInteractionScreen.open(this));
         }
         return InteractionResult.sidedSuccess(level().isClientSide);
     }
@@ -134,7 +147,6 @@ public class StudioNpcEntity extends PathfinderMob {
         entityData.set(TRADES, clean(trades, 2048, ""));
     }
 
-    /** Kept for older internal callers; new saves should use the extended profile. */
     public void setProfile(String name, String task, String schedule, String scenario, String texture) {
         setProfile(name, task, schedule, scenario, texture, "actor", "", "");
     }
@@ -147,13 +159,11 @@ public class StudioNpcEntity extends PathfinderMob {
     }
 
     public String getDisplayNameText() { return entityData.get(DISPLAY_NAME); }
-
     public void setTask(String value) {
         String safe = clean(value, 512, "");
         entityData.set(TASK, safe);
         behaviorMode = NpcBehaviorEngine.interpret(safe);
     }
-
     public String getTask() { return entityData.get(TASK); }
     public String getSchedule() { return entityData.get(SCHEDULE); }
     public String getScenario() { return entityData.get(SCENARIO); }
@@ -162,13 +172,23 @@ public class StudioNpcEntity extends PathfinderMob {
         String safe = clean(value, 32, "actor");
         entityData.set(ROLE, safe.isBlank() ? "actor" : safe);
     }
-
     public String getRole() { return entityData.get(ROLE); }
     public String getDialogue() { return entityData.get(DIALOGUE); }
     public String getTradesText() { return entityData.get(TRADES); }
+    public SimpleContainer getTradeContainer() { return tradeContainer; }
 
     public List<NpcTradeOffer> getTradeOffers() {
-        return NpcTradeOffer.parseAll(getTradesText());
+        List<NpcTradeOffer> offers = new ArrayList<>();
+        for (int row = 0; row < 3; row++) {
+            ItemStack first = tradeContainer.getItem(row * 3);
+            ItemStack second = tradeContainer.getItem(row * 3 + 1);
+            ItemStack result = tradeContainer.getItem(row * 3 + 2);
+            if (!first.isEmpty() && !result.isEmpty()) {
+                offers.add(new NpcTradeOffer(first, second, result));
+            }
+        }
+        // Keep old text-based offers working for existing worlds.
+        return offers.isEmpty() ? NpcTradeOffer.parseAll(getTradesText()) : offers;
     }
 
     public boolean executeTrade(Player player, int offerIndex) {
@@ -180,36 +200,48 @@ public class StudioNpcEntity extends PathfinderMob {
         NpcTradeOffer offer = offers.get(offerIndex);
         Inventory inventory = player.getInventory();
 
-        int available = 0;
-        for (ItemStack stack : inventory.items) {
-            if (stack.is(offer.paymentItem())) available += stack.getCount();
-        }
-        if (available < offer.paymentCount()) return false;
+        if (!hasPayment(inventory, offer.paymentOne(), offer.paymentTwo())) return false;
+        removePayment(inventory, offer.paymentOne());
+        if (!offer.paymentTwo().isEmpty()) removePayment(inventory, offer.paymentTwo());
 
-        int remaining = offer.paymentCount();
-        for (int slot = 0; slot < inventory.items.size() && remaining > 0; slot++) {
-            ItemStack stack = inventory.items.get(slot);
-            if (!stack.is(offer.paymentItem())) continue;
-            int removed = Math.min(remaining, stack.getCount());
-            stack.shrink(removed);
-            remaining -= removed;
-            if (stack.isEmpty()) inventory.items.set(slot, ItemStack.EMPTY);
-        }
-
-        ItemStack result = new ItemStack(offer.resultItem(), offer.resultCount());
+        ItemStack result = offer.result().copy();
         if (!inventory.add(result)) player.drop(result, false);
         player.displayClientMessage(Component.literal("Обмен выполнен: " + offer.displayText()), true);
         return true;
     }
 
-    public boolean shouldAttackHostiles() {
-        return NpcBehaviorEngine.shouldAttackHostiles(getTask());
+    private static boolean hasPayment(Inventory inventory, ItemStack first, ItemStack second) {
+        int firstCount = countMatching(inventory, first);
+        int secondCount = second.isEmpty() ? 0 : countMatching(inventory, second);
+        if (!second.isEmpty() && ItemStack.isSameItemSameTags(first, second)) {
+            return firstCount >= first.getCount() + second.getCount();
+        }
+        return firstCount >= first.getCount() && (second.isEmpty() || secondCount >= second.getCount());
     }
 
-    public boolean shouldOpenWoodenDoors() {
-        return NpcBehaviorEngine.shouldOpenWoodenDoors(getTask());
+    private static int countMatching(Inventory inventory, ItemStack wanted) {
+        int count = 0;
+        for (ItemStack stack : inventory.items) {
+            if (ItemStack.isSameItemSameTags(stack, wanted)) count += stack.getCount();
+        }
+        return count;
     }
 
+    private static void removePayment(Inventory inventory, ItemStack payment) {
+        int remaining = payment.getCount();
+        for (int slot = 0; slot < inventory.items.size() && remaining > 0; slot++) {
+            ItemStack stack = inventory.items.get(slot);
+            if (!ItemStack.isSameItemSameTags(stack, payment)) continue;
+            int removed = Math.min(remaining, stack.getCount());
+            stack.shrink(removed);
+            remaining -= removed;
+            if (stack.isEmpty()) inventory.items.set(slot, ItemStack.EMPTY);
+        }
+        inventory.setChanged();
+    }
+
+    public boolean shouldAttackHostiles() { return NpcBehaviorEngine.shouldAttackHostiles(getTask()); }
+    public boolean shouldOpenWoodenDoors() { return NpcBehaviorEngine.shouldOpenWoodenDoors(getTask()); }
     public boolean canAttack(Monster target) {
         return target != null && target.isAlive()
                 && NpcBehaviorEngine.matchesHostileTarget(getTask(), target);
@@ -222,19 +254,16 @@ public class StudioNpcEntity extends PathfinderMob {
         }
         entityData.set(TEXTURE, id == null ? DEFAULT_TEXTURE : id.toString());
     }
-
     public String getTexturePath() { return entityData.get(TEXTURE); }
-
     public ResourceLocation getTextureLocation() {
         ResourceLocation id = ResourceLocation.tryParse(getTexturePath());
         return id == null ? ResourceLocation.tryParse(DEFAULT_TEXTURE) : id;
     }
-
     public BehaviorMode getBehaviorMode() { return behaviorMode; }
 
     private static String clean(String value, int max, String fallback) {
         if (value == null) return fallback;
-        String result = value.replaceAll("[\\p{Cntrl}&&[^\\n\\t]]", "").trim();
+        String result = value.replaceAll("[\\\\p{Cntrl}&&[^\\\\n\\\\t]]", "").trim();
         return result.length() > max ? result.substring(0, max) : result;
     }
 
@@ -249,6 +278,9 @@ public class StudioNpcEntity extends PathfinderMob {
         tag.putString("NexorRole", getRole());
         tag.putString("NexorDialogue", getDialogue());
         tag.putString("NexorTrades", getTradesText());
+        for (int i = 0; i < tradeContainer.getContainerSize(); i++) {
+            tag.put("NexorTradeSlot" + i, tradeContainer.getItem(i).save(new CompoundTag()));
+        }
     }
 
     @Override
@@ -258,46 +290,40 @@ public class StudioNpcEntity extends PathfinderMob {
                 tag.getString("NexorSchedule"), tag.getString("NexorScenario"),
                 tag.getString("NexorTexture"), tag.getString("NexorRole"),
                 tag.getString("NexorDialogue"), tag.getString("NexorTrades"));
+        for (int i = 0; i < tradeContainer.getContainerSize(); i++) {
+            String key = "NexorTradeSlot" + i;
+            tradeContainer.setItem(i, tag.contains(key) ? ItemStack.of(tag.getCompound(key)) : ItemStack.EMPTY);
+        }
     }
 
     private static final class AttackHostilesGoal extends Goal {
         private final StudioNpcEntity npc;
         private Monster target;
         private int attackCooldown;
-
         private AttackHostilesGoal(StudioNpcEntity npc) {
             this.npc = npc;
             setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK));
         }
-
         @Override
         public boolean canUse() {
             if (!npc.shouldAttackHostiles()) return false;
             target = npc.level().getEntitiesOfClass(Monster.class, npc.getBoundingBox().inflate(16.0D),
-                            npc::canAttack)
-                    .stream()
-                    .min(Comparator.comparingDouble(mob -> npc.distanceToSqr(mob)))
-                    .orElse(null);
+                            npc::canAttack).stream()
+                    .min(Comparator.comparingDouble(mob -> npc.distanceToSqr(mob))).orElse(null);
             return target != null;
         }
-
         @Override
         public boolean canContinueToUse() {
-            return npc.shouldAttackHostiles() && npc.canAttack(target)
-                    && npc.distanceToSqr(target) < 256.0D;
+            return npc.shouldAttackHostiles() && npc.canAttack(target) && npc.distanceToSqr(target) < 256.0D;
         }
-
         @Override
         public void start() { attackCooldown = 0; }
-
         @Override
         public void tick() {
             if (target == null) return;
             npc.getLookControl().setLookAt(target, 30.0F, 30.0F);
-            double distance = npc.distanceToSqr(target);
-            if (distance > 3.2D) {
-                npc.getNavigation().moveTo(target, 1.1D);
-            } else {
+            if (npc.distanceToSqr(target) > 3.2D) npc.getNavigation().moveTo(target, 1.1D);
+            else {
                 npc.getNavigation().stop();
                 if (attackCooldown > 0) attackCooldown--;
                 if (attackCooldown <= 0 && npc.hasLineOfSight(target)) {
@@ -307,39 +333,26 @@ public class StudioNpcEntity extends PathfinderMob {
                 }
             }
         }
-
         @Override
-        public void stop() {
-            target = null;
-            npc.getNavigation().stop();
-        }
+        public void stop() { target = null; npc.getNavigation().stop(); }
     }
 
     private static final class OpenWoodenDoorsGoal extends Goal {
         private final StudioNpcEntity npc;
-
         private OpenWoodenDoorsGoal(StudioNpcEntity npc) { this.npc = npc; }
-
         @Override
         public boolean canUse() { return npc.shouldOpenWoodenDoors(); }
-
         @Override
         public boolean canContinueToUse() { return npc.shouldOpenWoodenDoors(); }
-
         @Override
         public void tick() {
             if (npc.tickCount % 10 != 0) return;
             BlockPos origin = npc.blockPosition();
-            for (BlockPos pos : BlockPos.betweenClosed(
-                    origin.offset(-1, -1, -1), origin.offset(1, 1, 1))) {
+            for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-1, -1, -1), origin.offset(1, 1, 1))) {
                 BlockState state = npc.level().getBlockState(pos);
-                if (!(state.getBlock() instanceof DoorBlock door)
-                        || !state.is(BlockTags.WOODEN_DOORS)
-                        || state.getValue(DoorBlock.HALF) != DoubleBlockHalf.LOWER
-                        || door.isOpen(state)
-                        || npc.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) > 4.0D) {
-                    continue;
-                }
+                if (!(state.getBlock() instanceof DoorBlock door) || !state.is(BlockTags.WOODEN_DOORS)
+                        || state.getValue(DoorBlock.HALF) != DoubleBlockHalf.LOWER || door.isOpen(state)
+                        || npc.distanceToSqr(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D) > 4.0D) continue;
                 door.setOpen(npc, npc.level(), state, pos, true);
             }
         }
@@ -348,53 +361,30 @@ public class StudioNpcEntity extends PathfinderMob {
     private static final class FollowPlayerGoal extends Goal {
         private final StudioNpcEntity npc;
         private Player target;
-
-        private FollowPlayerGoal(StudioNpcEntity npc) {
-            this.npc = npc;
-            setFlags(EnumSet.of(Flag.MOVE));
-        }
-
+        private FollowPlayerGoal(StudioNpcEntity npc) { this.npc = npc; setFlags(EnumSet.of(Flag.MOVE)); }
         @Override
         public boolean canUse() {
             if (npc.behaviorMode != BehaviorMode.FOLLOW) return false;
             target = npc.level().getNearestPlayer(npc, 16.0D);
             return target != null && target.isAlive() && !target.isSpectator();
         }
-
         @Override
         public boolean canContinueToUse() {
             return npc.behaviorMode == BehaviorMode.FOLLOW && target != null && target.isAlive()
                     && npc.distanceToSqr(target) > 2.25D && npc.distanceToSqr(target) < 400.0D;
         }
-
         @Override
-        public void tick() {
-            if (target != null) npc.getNavigation().moveTo(target, 1.05D);
-        }
-
+        public void tick() { if (target != null) npc.getNavigation().moveTo(target, 1.05D); }
         @Override
-        public void stop() {
-            target = null;
-            npc.getNavigation().stop();
-        }
+        public void stop() { target = null; npc.getNavigation().stop(); }
     }
 
     private static final class ControlledWanderGoal extends WaterAvoidingRandomStrollGoal {
         private final StudioNpcEntity npc;
-
-        private ControlledWanderGoal(StudioNpcEntity npc, double speed) {
-            super(npc, speed);
-            this.npc = npc;
-        }
-
+        private ControlledWanderGoal(StudioNpcEntity npc, double speed) { super(npc, speed); this.npc = npc; }
         @Override
-        public boolean canUse() {
-            return npc.behaviorMode == BehaviorMode.WANDER && super.canUse();
-        }
-
+        public boolean canUse() { return npc.behaviorMode == BehaviorMode.WANDER && super.canUse(); }
         @Override
-        public boolean canContinueToUse() {
-            return npc.behaviorMode == BehaviorMode.WANDER && super.canContinueToUse();
-        }
+        public boolean canContinueToUse() { return npc.behaviorMode == BehaviorMode.WANDER && super.canContinueToUse(); }
     }
 }

@@ -4,21 +4,20 @@ import com.nexor.npcstudio.client.NpcEditorScreen;
 import com.nexor.npcstudio.entity.StudioNpcEntity;
 import com.nexor.npcstudio.registry.ModEntities;
 import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.SimpleMenuProvider;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.fml.DistExecutor;
 
 public class NpcEditorItem extends Item {
-    public NpcEditorItem(Properties properties) {
-        super(properties);
-    }
+    public NpcEditorItem(Properties properties) { super(properties); }
 
     @Override
     public InteractionResult useOn(UseOnContext context) {
@@ -41,9 +40,18 @@ public class NpcEditorItem extends Item {
     public InteractionResult interactLivingEntity(net.minecraft.world.item.ItemStack stack, Player player,
                                                    LivingEntity target, InteractionHand hand) {
         if (!(target instanceof StudioNpcEntity npc)) return InteractionResult.PASS;
-        if (player.level().isClientSide) {
-            DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> NpcEditorScreen.open(npc));
+
+        if (player.isShiftKeyDown()) {
+            if (!player.level().isClientSide) {
+                player.openMenu(new SimpleMenuProvider(
+                        (containerId, inventory, viewer) ->
+                                ChestMenu.oneRow(containerId, inventory, npc.getTradeContainer()),
+                        Component.literal("NPC Trade Setup — 3 offers")));
+            }
+            return InteractionResult.sidedSuccess(player.level().isClientSide);
         }
+
+        if (player.level().isClientSide) NpcEditorScreen.open(npc);
         return InteractionResult.sidedSuccess(player.level().isClientSide);
     }
 }

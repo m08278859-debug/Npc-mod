@@ -27,9 +27,7 @@ public class NpcEditorScreen extends Screen {
         this.npc = npc;
     }
 
-    public static void open(StudioNpcEntity npc) {
-        Minecraft.getInstance().setScreen(new NpcEditorScreen(npc));
-    }
+    public static void open(StudioNpcEntity npc) { Minecraft.getInstance().setScreen(new NpcEditorScreen(npc)); }
 
     @Override
     protected void init() {
@@ -100,20 +98,18 @@ public class NpcEditorScreen extends Screen {
         g.drawString(font, "Role", left + 12, top + 66, 0xFFFFFF);
         g.drawString(font, "Task / behavior", left + 12, top + 92, 0xFFFFFF);
         g.drawString(font, "Dialogue", left + 12, top + 118, 0xFFFFFF);
-        g.drawString(font, "Trade offers", left + 12, top + 144, 0xFFFFFF);
+        g.drawString(font, "Legacy text offers (optional)", left + 12, top + 144, 0xFFFFFF);
         g.drawString(font, "Schedule", left + 12, top + 170, 0xFFFFFF);
         g.drawString(font, "Scene notes", left + 12, top + 196, 0xFFFFFF);
-        g.drawString(font, "Texture ID", left + 12, top + 222, 0xFFFFFF);
+        g.drawString(font, "Skin / texture ID", left + 12, top + 222, 0xFFFFFF);
         super.render(g, mouseX, mouseY, partialTick);
         g.drawString(font, libraryStatus, left + 12, top + 274, 0xB8D9FF);
         g.drawString(font, "Roles: actor, extra, merchant, questgiver, companion", left + 12, top + 310, 0xA0D8A0);
         g.drawString(font, "Dialogue: separate lines with |", left + 12, top + 324, 0xA0D8A0);
-        g.drawString(font, "Trade: minecraft:emerald*3>minecraft:bread*8; ...", left + 12, top + 338, 0xA0D8A0);
-        g.drawString(font, "Scene notes store the character's script and acting cues.", left + 12, top + 352, 0xA0A0A0);
+        g.drawString(font, "SHIFT + right-click NPC with editor: visual trade slots", left + 12, top + 338, 0xA0D8A0);
+        g.drawString(font, "Three rows: item to pay + optional second item + item to receive.", left + 12, top + 352, 0xA0A0A0);
     }
 
     @Override
-    public boolean isPauseScreen() {
-        return false;
-    }
+    public boolean isPauseScreen() { return false; }
 }
