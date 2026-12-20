@@ -454,7 +454,7 @@ public class StudioNpcEntity extends PathfinderMob {
         if (TIMELINE_ACTIONS.contains(value)) return value;
 
         if (value.contains("замри") || value.contains("замереть") || value.contains("не двигайся")
-                || value.contains("остановись на месте") || value.contains("зафиксируй")) return "hold";
+                || value.contains("остановись") || value.contains("останавлива") || value.contains("зафиксируй")) return "hold";
         if (value.contains("продолж") || value.contains("освобод") || value.contains("снова двиг")
                 || value.contains("начинает двиг")) return "release";
         if (value.contains("подойди к режисс") || value.contains("подходит к режисс")
@@ -476,7 +476,7 @@ public class StudioNpcEntity extends PathfinderMob {
         if (value.contains("говор") || value.contains("разговор") || value.contains("скажи") || value.contains("сказать")
                 || value.contains("произнос") || value.contains("расска")) return "pose_talk";
         if (value.contains("обычн") || value.contains("спокой") || value.contains("нейтрал")
-                || value.contains("вернись в исходное") || value.contains("стоит спокойно")) return "pose_idle";
+                || value.contains("вернись в исходное") || value.contains("стоит")) return "pose_idle";
         return null;
     }
 
