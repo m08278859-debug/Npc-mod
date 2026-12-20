@@ -2,6 +2,7 @@ package com.nexor.npcstudio.entity;
 
 import com.nexor.npcstudio.behavior.BehaviorMode;
 import com.nexor.npcstudio.behavior.NpcBehaviorEngine;
+import com.nexor.npcstudio.behavior.NpcScheduleEngine;
 import com.nexor.npcstudio.registry.ModEntities;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
@@ -78,7 +79,8 @@ public class StudioNpcEntity extends PathfinderMob {
     public void tick() {
         super.tick();
         if (!level().isClientSide && tickCount % 20 == 0) {
-            behaviorMode = NpcBehaviorEngine.interpret(getTask());
+            BehaviorMode scheduledMode = NpcScheduleEngine.resolve(getSchedule(), level().getDayTime());
+            behaviorMode = scheduledMode != null ? scheduledMode : NpcBehaviorEngine.interpret(getTask());
         }
     }
 
