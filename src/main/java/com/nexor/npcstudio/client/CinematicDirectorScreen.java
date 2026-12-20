@@ -55,10 +55,13 @@ public class CinematicDirectorScreen extends Screen {
         addCue(col1, y + 312, w, "GROUP: Face director", "group_face");
         addCue(col2, y + 312, w, "GROUP: Gather here", "group_gather");
 
-        addRenderableWidget(Button.builder(Component.literal("Scene timeline"), b -> SceneTimelineScreen.open(npc))
-                .bounds(left + 72, top + 424, 150, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Close"), b -> onClose())
-                .bounds(left + 240, top + 424, 120, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Сценарий"), b -> SceneTimelineScreen.open(npc))
+                .bounds(left + 24, top + 424, 120, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Подключённые моды"), b ->
+                        ModIntegrationScreen.open(npc, this))
+                .bounds(left + 155, top + 424, 175, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Закрыть"), b -> onClose())
+                .bounds(left + 342, top + 424, 100, 20).build());
     }
 
     private void addCue(int x, int y, int width, String label, String action) {
@@ -77,6 +80,7 @@ public class CinematicDirectorScreen extends Screen {
         graphics.drawString(font, "Performance", left + 24, top + 52, 0xA0D8A0);
         graphics.drawString(font, "Blocking, effects & transport", left + 24, top + 180, 0xA0D8A0);
         graphics.drawString(font, "Group commands affect studio actors within 24 blocks.", left + 24, top + 408, 0xAAAAAA);
+        graphics.drawString(font, "Подключено модов: " + npc.getConnectedModIds().size(), left + 24, top + 392, 0xA8D8FF);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 

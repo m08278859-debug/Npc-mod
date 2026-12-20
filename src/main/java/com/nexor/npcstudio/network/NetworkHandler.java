@@ -24,6 +24,8 @@ public final class NetworkHandler {
                 StageCuePacket::encode, StageCuePacket::decode, StageCuePacket::handle);
         CHANNEL.registerMessage(3, SceneTimelinePacket.class,
                 SceneTimelinePacket::encode, SceneTimelinePacket::decode, SceneTimelinePacket::handle);
+        CHANNEL.registerMessage(4, ConnectNpcModPacket.class,
+                ConnectNpcModPacket::encode, ConnectNpcModPacket::decode, ConnectNpcModPacket::handle);
         registered = true;
     }
 }

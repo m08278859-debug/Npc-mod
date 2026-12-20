@@ -110,7 +110,7 @@ public record StageCuePacket(int entityId, String action) {
             return;
         }
         Entity vehicle = player.serverLevel().getEntities(npc, npc.getBoundingBox().inflate(12.0D),
-                        candidate -> isLikelyModVehicle(candidate) && candidate.isAlive()
+                        candidate -> isLikelyModVehicle(candidate, npc) && candidate.isAlive()
                                 && !candidate.isPassenger() && candidate.getPassengers().isEmpty())
                 .stream().min(java.util.Comparator.comparingDouble(npc::distanceToSqr)).orElse(null);
         if (vehicle == null || !npc.startRiding(vehicle, true)) {
@@ -123,12 +123,14 @@ public record StageCuePacket(int entityId, String action) {
                 "Персонаж сел в транспорт. Для движения укажи точку прицелом."), true);
     }
 
-    private static boolean isLikelyModVehicle(Entity entity) {
+    private static boolean isLikelyModVehicle(Entity entity, StudioNpcEntity npc) {
         if (entity instanceof StudioNpcEntity || entity instanceof net.minecraft.world.entity.LivingEntity
                 || entity instanceof net.minecraft.world.entity.item.ItemEntity
                 || entity instanceof net.minecraft.world.entity.projectile.Projectile) return false;
         var id = BuiltInRegistries.ENTITY_TYPE.getKey(entity.getType());
         if (id == null || id.getNamespace().equals("minecraft")) return false;
+        Set<String> connectedMods = npc.getConnectedModIds();
+        if (!connectedMods.isEmpty() && !connectedMods.contains(id.getNamespace())) return false;
         String path = id.getPath().toLowerCase(java.util.Locale.ROOT);
         return path.contains("car") || path.contains("vehicle") || path.contains("jeep")
                 || path.contains("truck") || path.contains("bus") || path.contains("bike")

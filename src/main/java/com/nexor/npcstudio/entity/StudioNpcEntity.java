@@ -44,6 +44,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.List;
@@ -77,6 +78,8 @@ public class StudioNpcEntity extends PathfinderMob {
     private static final EntityDataAccessor<Boolean> STAGE_LOCKED =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<String> SCENE_TIMELINE =
+            SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> CONNECTED_MODS =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final Set<String> TIMELINE_ACTIONS = Set.of(
             "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think",
@@ -146,6 +149,7 @@ public class StudioNpcEntity extends PathfinderMob {
         entityData.define(STAGE_POSE, "idle");
         entityData.define(STAGE_LOCKED, false);
         entityData.define(SCENE_TIMELINE, "");
+        entityData.define(CONNECTED_MODS, "");
     }
 
     @Override
@@ -220,6 +224,35 @@ public class StudioNpcEntity extends PathfinderMob {
         entityData.set(ROLE, safe.isBlank() ? "actor" : safe);
     }
     public String getRole() { return entityData.get(ROLE); }
+
+    /** Namespaces explicitly linked to this actor through the in-game mod browser. */
+    public Set<String> getConnectedModIds() {
+        Set<String> result = new LinkedHashSet<>();
+        String stored = entityData.get(CONNECTED_MODS);
+        if (stored == null || stored.isBlank()) return result;
+        for (String value : stored.split(";")) {
+            String namespace = value.trim();
+            if (namespace.matches("[a-z0-9_.-]{1,64}")) result.add(namespace);
+        }
+        return result;
+    }
+
+    public boolean isModConnected(String namespace) {
+        return namespace != null && getConnectedModIds().contains(namespace);
+    }
+
+    public void setModConnected(String namespace, boolean connected) {
+        if (namespace == null || !namespace.matches("[a-z0-9_.-]{1,64}")) return;
+        Set<String> namespaces = getConnectedModIds();
+        if (connected) namespaces.add(namespace);
+        else namespaces.remove(namespace);
+        if (namespaces.size() > 64) return;
+        entityData.set(CONNECTED_MODS, String.join(";", namespaces));
+        if (!level().isClientSide && level().hasChunkAt(blockPosition())) {
+            level().getChunkAt(blockPosition()).setUnsaved(true);
+        }
+    }
+
     public String getDialogue() { return entityData.get(DIALOGUE); }
     public String getTradesText() { return entityData.get(TRADES); }
     public SimpleContainer getTradeContainer() { return tradeContainer; }
@@ -610,6 +643,7 @@ public class StudioNpcEntity extends PathfinderMob {
         tag.putString("NexorStagePose", getStagePose());
         tag.putBoolean("NexorStageLocked", isStageLocked());
         tag.putString("NexorSceneTimeline", getSceneTimeline());
+        tag.putString("NexorConnectedMods", String.join(";", getConnectedModIds()));
         for (int i = 0; i < tradeContainer.getContainerSize(); i++) {
             tag.put("NexorTradeSlot" + i, tradeContainer.getItem(i).save(new CompoundTag()));
         }
@@ -619,6 +653,10 @@ public class StudioNpcEntity extends PathfinderMob {
     public void readAdditionalSaveData(CompoundTag tag) {
         super.readAdditionalSaveData(tag);
         setSceneTimeline(tag.getString("NexorSceneTimeline"));
+        entityData.set(CONNECTED_MODS, "");
+        for (String namespace : tag.getString("NexorConnectedMods").split(";")) {
+            setModConnected(namespace, true);
+        }
         setProfile(tag.getString("NexorDisplayName"), tag.getString("NexorTask"),
                 tag.getString("NexorSchedule"), tag.getString("NexorScenario"),
                 tag.getString("NexorTexture"), tag.getString("NexorRole"),

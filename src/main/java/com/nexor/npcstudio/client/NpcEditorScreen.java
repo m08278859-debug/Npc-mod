@@ -2,6 +2,7 @@ package com.nexor.npcstudio.client;
 
 import com.nexor.npcstudio.entity.StudioNpcEntity;
 import com.nexor.npcstudio.role.CharacterRole;
+import com.nexor.npcstudio.client.ModIntegrationScreen;
 import com.nexor.npcstudio.network.NetworkHandler;
 import com.nexor.npcstudio.network.SaveNpcDataPacket;
 import net.minecraft.client.Minecraft;
@@ -52,17 +53,20 @@ public class NpcEditorScreen extends Screen {
         scenarioBox = field(left, top, 190, npc.getScenario(), 2048);
         textureBox = field(left, top, 216, npc.getTexturePath(), 256);
 
-        addRenderableWidget(Button.builder(Component.literal("Scan mod textures"), b -> scanTextures())
-                .bounds(left + 130, top + 246, 145, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Next entity texture"), b -> nextTexture())
-                .bounds(left + 282, top + 246, 150, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Сценарий съёмки"), b ->
+        addRenderableWidget(Button.builder(Component.literal("Сканировать текстуры"), b -> scanTextures())
+                .bounds(left + 25, top + 246, 150, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Следующая текстура"), b -> nextTexture())
+                .bounds(left + 185, top + 246, 150, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Подключить моды"), b ->
+                        ModIntegrationScreen.open(npc, this))
+                .bounds(left + 345, top + 246, 175, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Сценарий"), b ->
                         SceneTimelineScreen.openFromEditor(npc, this))
-                .bounds(left + 48, top + 278, 145, 20).build());
+                .bounds(left + 22, top + 278, 125, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Сохранить"), b -> saveNpc())
-                .bounds(left + 208, top + 278, 125, 20).build());
+                .bounds(left + 165, top + 278, 115, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Закрыть"), b -> onClose())
-                .bounds(left + 348, top + 278, 115, 20).build());
+                .bounds(left + 298, top + 278, 105, 20).build());
     }
 
     private Component roleTypeMessage() {
@@ -81,8 +85,14 @@ public class NpcEditorScreen extends Screen {
         List<ResourceLocation> all = Minecraft.getInstance().getResourceManager()
                 .listResources("textures", id -> id.getPath().endsWith(".png"))
                 .keySet().stream().sorted(Comparator.comparing(ResourceLocation::toString)).toList();
-        entityTextures = all.stream().filter(id -> id.getPath().startsWith("textures/entity/")).toList();
-        libraryStatus = "Found " + all.size() + " PNG textures; " + entityTextures.size() + " entity textures";
+        java.util.Set<String> connectedMods = npc.getConnectedModIds();
+        entityTextures = all.stream()
+                .filter(id -> id.getPath().startsWith("textures/entity/"))
+                .filter(id -> connectedMods.isEmpty() || connectedMods.contains(id.getNamespace()))
+                .toList();
+        libraryStatus = connectedMods.isEmpty()
+                ? "Текстуры: " + entityTextures.size() + " (все установленные моды)"
+                : "Текстуры подключённых модов: " + entityTextures.size();
         textureIndex = 0;
     }
 
