@@ -10,12 +10,9 @@ import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.packs.resources.Resource;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 
 public class NpcEditorScreen extends Screen {
     private final StudioNpcEntity npc;
@@ -102,6 +99,8 @@ public class NpcEditorScreen extends Screen {
         super.render(g, mouseX, mouseY, partialTick);
         g.drawString(font, libraryStatus, left + 12, top + 202, 0xB8D9FF);
         g.drawString(font, "Texture IDs use namespace:textures/...png", left + 12, top + 213, 0xA0A0A0);
+        g.drawString(font, "Schedule example: 06:00=гуляй; 12:00=стой; 18:00=следуй",
+                left + 12, top + 249, 0xA0D8A0);
     }
 
     @Override
