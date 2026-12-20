@@ -87,6 +87,8 @@ public class StudioNpcEntity extends PathfinderMob {
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> VANILLA_APPEARANCE =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> CAMERA_MARKS =
+            SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final Set<String> TIMELINE_ACTIONS = Set.of(
             "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think",
             "pose_angry", "pose_sad", "pose_laugh", "pose_nod", "pose_shrug", "pose_hands_up",
@@ -159,6 +161,7 @@ public class StudioNpcEntity extends PathfinderMob {
         entityData.define(SCENE_TIMELINE, "");
         entityData.define(CONNECTED_MODS, "");
         entityData.define(VANILLA_APPEARANCE, "");
+        entityData.define(CAMERA_MARKS, ";;;;");
     }
 
     @Override
@@ -340,6 +343,33 @@ public class StudioNpcEntity extends PathfinderMob {
 
     public boolean hasSceneMark() {
         return sceneMarkPosition != null;
+    }
+
+    /** Returns one shared camera bookmark as x,y,z,yaw,pitch or an empty string. */
+    public String getCameraMarkData(int slot) {
+        if (slot < 0 || slot >= 5) return "";
+        String[] entries = entityData.get(CAMERA_MARKS).split(";", -1);
+        return entries.length > slot ? entries[slot] : "";
+    }
+
+    /** Stores a shot mark in synced entity data so it is saved with the world and shared with trackers. */
+    public boolean setCameraMark(int slot, double x, double y, double z, float yaw, float pitch) {
+        if (level().isClientSide || slot < 0 || slot >= 5
+                || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                || !Float.isFinite(yaw) || !Float.isFinite(pitch)
+                || Math.abs(x) > 29_999_984.0D || Math.abs(z) > 29_999_984.0D
+                || y < level().getMinBuildHeight() || y > level().getMaxBuildHeight()) {
+            return false;
+        }
+        String[] entries = entityData.get(CAMERA_MARKS).split(";", -1);
+        if (entries.length != 5) entries = new String[]{"", "", "", "", ""};
+        entries[slot] = Double.toString(x) + "," + Double.toString(y) + ","
+                + Double.toString(z) + "," + Float.toString(yaw) + "," + Float.toString(pitch);
+        entityData.set(CAMERA_MARKS, String.join(";", entries));
+        if (level().hasChunkAt(blockPosition())) {
+            level().getChunkAt(blockPosition()).setUnsaved(true);
+        }
+        return true;
     }
 
 
@@ -720,6 +750,7 @@ public class StudioNpcEntity extends PathfinderMob {
         tag.putString("NexorSceneTimeline", getSceneTimeline());
         tag.putString("NexorConnectedMods", String.join(";", getConnectedModIds()));
         tag.putString("NexorVanillaAppearance", getVanillaAppearance());
+        tag.putString("NexorCameraMarks", entityData.get(CAMERA_MARKS));
         tag.putBoolean("NexorHasSceneMark", sceneMarkPosition != null);
         if (sceneMarkPosition != null) {
             tag.putDouble("NexorSceneMarkX", sceneMarkPosition.x);
@@ -744,6 +775,7 @@ public class StudioNpcEntity extends PathfinderMob {
             setModConnected(namespace, true);
         }
         setVanillaAppearance(tag.getString("NexorVanillaAppearance"));
+        entityData.set(CAMERA_MARKS, clean(tag.getString("NexorCameraMarks"), 2048, ";;;;"));
         setProfile(tag.getString("NexorDisplayName"), tag.getString("NexorTask"),
                 tag.getString("NexorSchedule"), tag.getString("NexorScenario"),
                 tag.getString("NexorTexture"), tag.getString("NexorRole"),

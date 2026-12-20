@@ -26,6 +26,8 @@ public final class NetworkHandler {
                 SceneTimelinePacket::encode, SceneTimelinePacket::decode, SceneTimelinePacket::handle);
         CHANNEL.registerMessage(4, ConnectNpcModPacket.class,
                 ConnectNpcModPacket::encode, ConnectNpcModPacket::decode, ConnectNpcModPacket::handle);
+        CHANNEL.registerMessage(5, CameraBookmarkPacket.class,
+                CameraBookmarkPacket::encode, CameraBookmarkPacket::decode, CameraBookmarkPacket::handle);
         registered = true;
     }
 }

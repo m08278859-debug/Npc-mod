@@ -1,40 +1,34 @@
 package com.nexor.npcstudio.client;
 
-import com.mojang.blaze3d.platform.InputConstants;
 import com.nexor.npcstudio.entity.StudioNpcEntity;
+import com.nexor.npcstudio.network.CameraBookmarkPacket;
+import com.nexor.npcstudio.network.NetworkHandler;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.HitResult;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
-import java.util.Properties;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.file.Files;
-import java.nio.file.Path;
 
 /**
  * Client-only detached camera for filming in a running world.
- * Camera bookmarks are kept locally for the current client session and dimension.
+ * Camera bookmarks are stored on the NPC and saved with the world.
  */
 public final class FreeCameraScreen extends Screen {
     private static final int SLOT_COUNT = 5;
     private static final int PATH_SEGMENT_TICKS = 60;
-    private static final Map<String, CameraBookmark[]> BOOKMARKS = new HashMap<>();
 
     private final StudioNpcEntity npc;
     private final Screen returnScreen;
@@ -43,7 +37,6 @@ public final class FreeCameraScreen extends Screen {
     private final boolean previousHideGui;
     private final CameraAnchor camera;
     private final CameraBookmark[] bookmarks;
-    private final String bookmarkKey;
     private final List<Button> slotButtons = new ArrayList<>();
     private float speed = 0.35F;
     private boolean restored;
@@ -79,81 +72,31 @@ public final class FreeCameraScreen extends Screen {
         camera.yRotO = camera.getYRot();
         camera.xRotO = camera.getXRot();
 
-        this.bookmarkKey = level.dimension().location() + ":" + npc.getUUID();
-        this.bookmarks = BOOKMARKS.computeIfAbsent(bookmarkKey, FreeCameraScreen::loadBookmarks);
+        this.bookmarks = new CameraBookmark[SLOT_COUNT];
+        for (int i = 0; i < SLOT_COUNT; i++) {
+            bookmarks[i] = parseBookmark(npc.getCameraMarkData(i));
+        }
 
         minecraft.setCameraEntity(camera);
         minecraft.options.setCameraType(CameraType.FIRST_PERSON);
         minecraft.options.hideGui = true;
     }
 
-    private static Path storagePath() {
-        return Minecraft.getInstance().gameDirectory.toPath()
-                .resolve("config").resolve("nexornpcstudio").resolve("camera_bookmarks.properties");
-    }
-
-    private static CameraBookmark[] loadBookmarks(String key) {
-        CameraBookmark[] result = new CameraBookmark[SLOT_COUNT];
-        Properties properties = new Properties();
-        Path path = storagePath();
-        if (!Files.isRegularFile(path)) return result;
-        try (InputStream input = Files.newInputStream(path)) {
-            properties.load(input);
-            for (int i = 0; i < SLOT_COUNT; i++) {
-                String prefix = key + "." + i + ".";
-                String x = properties.getProperty(prefix + "x");
-                String y = properties.getProperty(prefix + "y");
-                String z = properties.getProperty(prefix + "z");
-                String yaw = properties.getProperty(prefix + "yaw");
-                String pitch = properties.getProperty(prefix + "pitch");
-                if (x == null || y == null || z == null || yaw == null || pitch == null) continue;
-                try {
-                    result[i] = new CameraBookmark(
-                            new Vec3(Double.parseDouble(x), Double.parseDouble(y), Double.parseDouble(z)),
-                            Float.parseFloat(yaw), Float.parseFloat(pitch));
-                } catch (NumberFormatException ignored) {
-                    result[i] = null;
-                }
-            }
-        } catch (IOException ignored) {
-            // If config cannot be read, the camera remains available for this session.
-        }
-        return result;
-    }
-
-    private boolean persistBookmarks() {
-        Properties properties = new Properties();
-        Path path = storagePath();
+    private static CameraBookmark parseBookmark(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        String[] parts = raw.split(",", -1);
+        if (parts.length != 5) return null;
         try {
-            if (Files.isRegularFile(path)) {
-                try (InputStream input = Files.newInputStream(path)) {
-                    properties.load(input);
-                }
-            }
-            for (int i = 0; i < SLOT_COUNT; i++) {
-                String prefix = bookmarkKey + "." + i + ".";
-                CameraBookmark bookmark = bookmarks[i];
-                if (bookmark == null) {
-                    properties.remove(prefix + "x");
-                    properties.remove(prefix + "y");
-                    properties.remove(prefix + "z");
-                    properties.remove(prefix + "yaw");
-                    properties.remove(prefix + "pitch");
-                } else {
-                    properties.setProperty(prefix + "x", Double.toString(bookmark.position.x));
-                    properties.setProperty(prefix + "y", Double.toString(bookmark.position.y));
-                    properties.setProperty(prefix + "z", Double.toString(bookmark.position.z));
-                    properties.setProperty(prefix + "yaw", Float.toString(bookmark.yaw));
-                    properties.setProperty(prefix + "pitch", Float.toString(bookmark.pitch));
-                }
-            }
-            Files.createDirectories(path.getParent());
-            try (OutputStream output = Files.newOutputStream(path)) {
-                properties.store(output, "NEXOR NPC STUDIO camera bookmarks");
-            }
-            return true;
-        } catch (IOException exception) {
-            return false;
+            double x = Double.parseDouble(parts[0]);
+            double y = Double.parseDouble(parts[1]);
+            double z = Double.parseDouble(parts[2]);
+            float yaw = Float.parseFloat(parts[3]);
+            float pitch = Float.parseFloat(parts[4]);
+            if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)
+                    || !Float.isFinite(yaw) || !Float.isFinite(pitch)) return null;
+            return new CameraBookmark(new Vec3(x, y, z), yaw, pitch);
+        } catch (NumberFormatException ignored) {
+            return null;
         }
     }
 
@@ -187,11 +130,13 @@ public final class FreeCameraScreen extends Screen {
 
     private void saveBookmark(int slot) {
         stopPath();
-        bookmarks[slot] = new CameraBookmark(camera.position(), camera.getYRot(), camera.getXRot());
-        boolean saved = persistBookmarks();
+        CameraBookmark bookmark = new CameraBookmark(camera.position(), camera.getYRot(), camera.getXRot());
+        bookmarks[slot] = bookmark;
+        NetworkHandler.CHANNEL.sendToServer(new CameraBookmarkPacket(npc.getId(), slot,
+                bookmark.position.x, bookmark.position.y, bookmark.position.z,
+                bookmark.yaw, bookmark.pitch));
         if (slot < slotButtons.size()) slotButtons.get(slot).setMessage(slotLabel(slot));
-        status = saved ? "Кадр " + (slot + 1) + " сохранён в config/nexornpcstudio."
-                : "Не удалось записать точки. Проверь доступ к папке config.";
+        status = "Кадр " + (slot + 1) + " отправлен NPC для сохранения в мире.";
     }
 
     private void startPath() {
@@ -206,8 +151,13 @@ public final class FreeCameraScreen extends Screen {
         pathPoints = List.copyOf(points);
         pathSegment = 0;
         pathTick = 0;
+        if (!moveCameraSafely(pathPoints.get(0).position)) {
+            status = "Нельзя перейти к первой точке: путь перекрыт блоками.";
+            pathPoints = List.of();
+            return;
+        }
         pathPlaying = true;
-        applyBookmark(pathPoints.get(0));
+        applyAngles(pathPoints.get(0));
         status = "Автоматический пролёт: " + pathPoints.size() + " точек.";
     }
 
@@ -229,7 +179,11 @@ public final class FreeCameraScreen extends Screen {
         Vec3 position = from.position.lerp(to.position, eased);
         float yaw = from.yaw + wrappedAngleDelta(from.yaw, to.yaw) * eased;
         float pitch = from.pitch + (to.pitch - from.pitch) * eased;
-        camera.setPos(position);
+        if (!moveCameraSafely(position)) {
+            stopPath();
+            status = "Пролёт остановлен: впереди блокирует путь.";
+            return;
+        }
         camera.setYRot(yaw);
         camera.setXRot(pitch);
 
@@ -244,11 +198,65 @@ public final class FreeCameraScreen extends Screen {
     }
 
     private void applyBookmark(CameraBookmark bookmark) {
-        camera.setPos(bookmark.position.x, bookmark.position.y, bookmark.position.z);
+        boolean reached = moveCameraSafely(bookmark.position);
+        applyAngles(bookmark);
+        status = reached ? "Перешли к сохранённому кадру."
+                : "Переход ограничен препятствием: камера остановлена у блока.";
+    }
+
+    private void applyAngles(CameraBookmark bookmark) {
         camera.setYRot(bookmark.yaw);
         camera.setXRot(bookmark.pitch);
         camera.yRotO = bookmark.yaw;
         camera.xRotO = bookmark.pitch;
+    }
+
+    /** Moves the camera view volume in short collision-tested steps and slides along walls. */
+    private boolean moveCameraSafely(Vec3 target) {
+        Vec3 start = camera.position();
+        Vec3 delta = target.subtract(start);
+        if (delta.lengthSqr() < 1.0E-8D) return true;
+
+        Vec3 eyeStart = start.add(0.0D, 1.62D, 0.0D);
+        Vec3 eyeTarget = target.add(0.0D, 1.62D, 0.0D);
+        HitResult trace = camera.level().clip(new ClipContext(eyeStart, eyeTarget,
+                ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, camera));
+        boolean lineBlocked = trace.getType() == HitResult.Type.BLOCK;
+
+        int steps = Math.max(1, Math.min(2000, (int) Math.ceil(delta.length() / 0.10D)));
+        Vec3 step = delta.scale(1.0D / steps);
+        Vec3 current = start;
+        boolean blocked = false;
+
+        for (int i = 0; i < steps; i++) {
+            double dx = step.x;
+            double dy = step.y;
+            double dz = step.z;
+
+            Vec3 candidate = current.add(dx, 0.0D, 0.0D);
+            if (!cameraCollides(candidate)) current = candidate;
+            else { dx = 0.0D; blocked = true; }
+
+            candidate = current.add(0.0D, dy, 0.0D);
+            if (!cameraCollides(candidate)) current = candidate;
+            else { dy = 0.0D; blocked = true; }
+
+            candidate = current.add(0.0D, 0.0D, dz);
+            if (!cameraCollides(candidate)) current = candidate;
+            else { dz = 0.0D; blocked = true; }
+        }
+
+        camera.setPos(current);
+        boolean reached = current.distanceToSqr(target) < 0.025D;
+        return reached && !lineBlocked && !blocked;
+    }
+
+    private boolean cameraCollides(Vec3 feetPosition) {
+        Vec3 eye = feetPosition.add(0.0D, 1.62D, 0.0D);
+        AABB viewVolume = new AABB(
+                eye.x - 0.12D, eye.y - 0.12D, eye.z - 0.12D,
+                eye.x + 0.12D, eye.y + 0.12D, eye.z + 0.12D);
+        return camera.level().getBlockCollisions(camera, viewVolume).iterator().hasNext();
     }
 
     private static float wrappedAngleDelta(float from, float to) {
@@ -296,7 +304,9 @@ public final class FreeCameraScreen extends Screen {
             stopPath();
             double multiplier = down(window, GLFW.GLFW_KEY_LEFT_CONTROL) ? 3.0D : 1.0D;
             movement = movement.normalize().scale(speed * multiplier);
-            camera.setPos(camera.position().add(movement));
+            if (!moveCameraSafely(camera.position().add(movement))) {
+                status = "Камера остановлена у препятствия.";
+            }
         } else {
             tickPath();
         }
