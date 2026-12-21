@@ -97,7 +97,7 @@ public class StudioNpcEntity extends PathfinderMob {
     );
 
     private static final Pattern TIMELINE_RELATIVE_TIME = Pattern.compile(
-            "через\\s+(\\d+)\\s*(секунд[а-я]*|сек\\.?|с\\b|минут[а-я]*|мин\\.?)",
+            "через\\s+(\\d+)\\s*(секунд[а-я]*|сек\\.?|с\\b|минут[а-я]*|мин\\.?|час[а-я]*|ч\\.?)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern TIMELINE_SPLIT = Pattern.compile(
             "(?<=[.!?])\\s+|[;\\n]+|,\\s*(?=через\\s|затем\\b|потом\\b|после этого\\b|далее\\b)",
@@ -456,7 +456,7 @@ public class StudioNpcEntity extends PathfinderMob {
         sceneTimelineIndex = 0;
         sceneTimelineActive = false;
         // Keep the readable original text so it opens in the editor exactly as written.
-        entityData.set(SCENE_TIMELINE, clean(script, 4096, ""));
+        entityData.set(SCENE_TIMELINE, clean(script, 10000, ""));
         if (!level().isClientSide && level().hasChunkAt(blockPosition())) {
             level().getChunkAt(blockPosition()).setUnsaved(true);
         }
@@ -545,9 +545,9 @@ public class StudioNpcEntity extends PathfinderMob {
 
     private static List<TimelineCue> parseSceneTimeline(String script) {
         if (script == null || script.isBlank()) return List.of();
-        String cleaned = clean(script, 4096, "");
+        String cleaned = clean(script, 10000, "");
         String[] parts = TIMELINE_SPLIT.split(cleaned);
-        if (parts.length > 100) return null;
+        if (parts.length > 1000) return null;
 
         List<TimelineCue> cues = new ArrayList<>();
         int nextAutomaticTick = 0;
@@ -572,7 +572,7 @@ public class StudioNpcEntity extends PathfinderMob {
                     try {
                         int amount = Integer.parseInt(timed.group(1));
                         String unit = timed.group(2).toLowerCase(Locale.ROOT);
-                        int multiplier = unit.startsWith("мин") ? 60 : 1;
+                        int multiplier = unit.startsWith("час") || unit.startsWith("ч") ? 3600 : unit.startsWith("мин") ? 60 : 1;
                         tick = Math.multiplyExact(Math.multiplyExact(amount, multiplier), 20);
                     } catch (ArithmeticException | NumberFormatException exception) {
                         return null;
@@ -588,12 +588,12 @@ public class StudioNpcEntity extends PathfinderMob {
             }
 
             String action = detectTimelineAction(actionText);
-            if (tick < 0 || tick > 72000 || action == null) return null;
+            if (tick < 0 || tick > 432000 || action == null) return null;
             cues.add(new TimelineCue(tick, action));
             nextAutomaticTick = Math.max(nextAutomaticTick, tick);
         }
 
-        return cues.size() > 100 ? null : cues;
+        return cues.size() > 1000 ? null : cues;
     }
 
     private static String detectTimelineAction(String source) {
