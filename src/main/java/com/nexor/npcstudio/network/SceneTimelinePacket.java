@@ -18,11 +18,11 @@ public record SceneTimelinePacket(int entityId, String command, String script) {
     public static void encode(SceneTimelinePacket packet, FriendlyByteBuf buffer) {
         buffer.writeVarInt(packet.entityId);
         buffer.writeUtf(packet.command, 16);
-        buffer.writeUtf(packet.script == null ? "" : packet.script, 16384);
+        buffer.writeUtf(packet.script == null ? "" : packet.script, 300000);
     }
 
     public static SceneTimelinePacket decode(FriendlyByteBuf buffer) {
-        return new SceneTimelinePacket(buffer.readVarInt(), buffer.readUtf(16), buffer.readUtf(16384));
+        return new SceneTimelinePacket(buffer.readVarInt(), buffer.readUtf(16), buffer.readUtf(300000));
     }
 
     public static void handle(SceneTimelinePacket packet, Supplier<NetworkEvent.Context> supplier) {

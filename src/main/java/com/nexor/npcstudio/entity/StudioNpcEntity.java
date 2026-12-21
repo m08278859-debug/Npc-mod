@@ -456,7 +456,7 @@ public class StudioNpcEntity extends PathfinderMob {
         sceneTimelineIndex = 0;
         sceneTimelineActive = false;
         // Keep the readable original text so it opens in the editor exactly as written.
-        entityData.set(SCENE_TIMELINE, clean(script, 10000, ""));
+        entityData.set(SCENE_TIMELINE, clean(script, 100000, ""));
         if (!level().isClientSide && level().hasChunkAt(blockPosition())) {
             level().getChunkAt(blockPosition()).setUnsaved(true);
         }
@@ -547,7 +547,7 @@ public class StudioNpcEntity extends PathfinderMob {
         if (script == null || script.isBlank()) return List.of();
         String cleaned = clean(script, 10000, "");
         String[] parts = TIMELINE_SPLIT.split(cleaned);
-        if (parts.length > 1000) return null;
+        if (parts.length > 10000) return null;
 
         List<TimelineCue> cues = new ArrayList<>();
         int nextAutomaticTick = 0;
@@ -588,12 +588,12 @@ public class StudioNpcEntity extends PathfinderMob {
             }
 
             String action = detectTimelineAction(actionText);
-            if (tick < 0 || tick > 432000 || action == null) return null;
+            if (tick < 0 || tick > 1728000 || action == null) return null;
             cues.add(new TimelineCue(tick, action));
             nextAutomaticTick = Math.max(nextAutomaticTick, tick);
         }
 
-        return cues.size() > 1000 ? null : cues;
+        return cues.size() > 10000 ? null : cues;
     }
 
     private static String detectTimelineAction(String source) {

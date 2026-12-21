@@ -37,7 +37,7 @@ public class SceneTimelineScreen extends Screen {
         int top = (height - 300) / 2;
 
         scriptBox = new EditBox(font, left + 20, top + 78, 620, 24, Component.literal("Текст сценария"));
-        scriptBox.setMaxLength(10000);
+        scriptBox.setMaxLength(100000);
         scriptBox.setValue(npc.getSceneTimeline().isBlank()
                 ? "Сразу актёр машет рукой. Через 2 секунды начинает говорить. Через 4 секунды удивляется. Через 6 секунд возвращается в обычную позу."
                 : npc.getSceneTimeline());
@@ -103,7 +103,7 @@ public class SceneTimelineScreen extends Screen {
                 left + 20, top + 204, 0xA0D8A0);
         graphics.drawString(font, "Для кнопки «На метку» сначала сохрани точку актёра в режиссёрском пульте.",
                 left + 20, top + 216, 0xB8D9FF);
-        graphics.drawString(font, "До 1 000 действий, длительность до 6 часов, до 10 000 символов. Старый формат с тиками тоже работает.",
+        graphics.drawString(font, "До 10 000 действий, длительность до 24 часов, до 100 000 символов. Старый формат с тиками тоже работает.",
                 left + 20, top + 220, 0xAAAAAA);
         graphics.drawString(font, "Действия: говорить, махать, указывать, удивляться, думать, злиться, грустить, смеяться.",
                 left + 20, top + 234, 0xAAAAAA);
