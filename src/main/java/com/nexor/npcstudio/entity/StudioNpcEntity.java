@@ -83,6 +83,8 @@ public class StudioNpcEntity extends PathfinderMob {
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<String> SCENE_TIMELINE =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> SPEECH_TEXT =
+            SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> CONNECTED_MODS =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> VANILLA_APPEARANCE =
@@ -120,6 +122,7 @@ public class StudioNpcEntity extends PathfinderMob {
     private Vec3 stageVehicleTarget;
     private boolean stageVehicleDriving;
     private long lastCinematicShotGameTime = -100L;
+    private int speechTicksRemaining;
     private boolean sceneTimelineActive;
     private long sceneTimelineStartGameTime;
     private int sceneTimelineIndex;
@@ -159,6 +162,7 @@ public class StudioNpcEntity extends PathfinderMob {
         entityData.define(STAGE_POSE, "idle");
         entityData.define(STAGE_LOCKED, false);
         entityData.define(SCENE_TIMELINE, "");
+        entityData.define(SPEECH_TEXT, "");
         entityData.define(CONNECTED_MODS, "");
         entityData.define(VANILLA_APPEARANCE, "");
         entityData.define(CAMERA_MARKS, ";;;;");
@@ -191,6 +195,7 @@ public class StudioNpcEntity extends PathfinderMob {
         if (!level().isClientSide) {
             tickStageVehicleDriver();
             tickSceneTimeline();
+            tickSpeechBubble();
         }
         if (!level().isClientSide && tickCount % 20 == 0) {
             BehaviorMode scheduledMode = NpcScheduleEngine.resolve(getSchedule(), level().getDayTime());
@@ -442,6 +447,24 @@ public class StudioNpcEntity extends PathfinderMob {
         return entityData.get(SCENE_TIMELINE);
     }
 
+    /** Current short subtitle line, synchronised from the server to nearby clients. */
+    public String getSpeechText() {
+        return entityData.get(SPEECH_TEXT);
+    }
+
+    private void showSpeechLine(String line) {
+        String visible = clean(line, 96, "");
+        if (visible.isBlank()) return;
+        entityData.set(SPEECH_TEXT, visible);
+        speechTicksRemaining = Math.max(60, Math.min(240, visible.length() * 2));
+    }
+
+    private void tickSpeechBubble() {
+        if (speechTicksRemaining > 0 && --speechTicksRemaining == 0) {
+            entityData.set(SPEECH_TEXT, "");
+        }
+    }
+
     public static boolean isValidSceneTimeline(String script) {
         List<TimelineCue> parsed = parseSceneTimeline(script);
         return parsed != null && !parsed.isEmpty();
@@ -505,6 +528,7 @@ public class StudioNpcEntity extends PathfinderMob {
         if (action.startsWith("say:")) {
             String line = clean(action.substring(4), 240, "");
             if (!line.isBlank() && level() instanceof ServerLevel serverLevel) {
+                showSpeechLine(line);
                 Component message = Component.literal(getDisplayNameText() + ": " + line);
                 for (net.minecraft.server.level.ServerPlayer viewer : serverLevel.players()) {
                     if (viewer.distanceToSqr(this) <= 24.0D * 24.0D) {
@@ -558,7 +582,7 @@ public class StudioNpcEntity extends PathfinderMob {
 
     private static List<TimelineCue> parseSceneTimeline(String script) {
         if (script == null || script.isBlank()) return List.of();
-        String cleaned = clean(script, 10000, "");
+        String cleaned = clean(script, 100000, "");
         String[] parts = TIMELINE_SPLIT.split(cleaned);
         if (parts.length > 10000) return null;
 

@@ -40,7 +40,7 @@ public class SceneTimelineScreen extends Screen {
                 Component.literal("Сценарий"), Component.literal("Пиши сценарий по строкам..."));
         scriptBox.setCharacterLimit(100000);
         scriptBox.setValue(npc.getSceneTimeline().isBlank()
-                ? "Сразу актёр машает рукой.\nЧерез 2 секунды начинает говорить.\nЧерез 4 секунды удивляется.\nЧерез 6 секунд возвращается в обычную позу."
+                ? "Сразу актёр машет рукой.\nЧерез 2 секунды начинает говорить.\nЧерез 4 секунды удивляется.\nЧерез 6 секунд возвращается в обычную позу."
                 : npc.getSceneTimeline());
         addRenderableWidget(scriptBox);
         scriptBox.setFocused(true);
@@ -75,8 +75,11 @@ public class SceneTimelineScreen extends Screen {
                         scriptBox.setValue("Сразу актёр возвращается на метку.\nЧерез 2 секунды начинает говорить.\nЧерез 4 секунды машет рукой."))
                 .bounds(left + 524, top + 272, 116, 22).build());
 
+        addRenderableWidget(Button.builder(Component.literal("Пример диалога"), b ->
+                        scriptBox.setValue("Сразу реплика: Привет! Ты уже готов к съёмке?\nЧерез 3 секунды говорит: Да, начинаем прямо сейчас!\nЧерез 3 секунды кивает.")))
+                .bounds(left + 20, top + 394, 190, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose())
-                .bounds(left + 265, top + 382, 130, 22).build());
+                .bounds(left + 265, top + 394, 130, 22).build());
     }
 
     private void send(String command) {
@@ -111,9 +114,13 @@ public class SceneTimelineScreen extends Screen {
                 left + 20, top + 310, 0xAAAAAA);
         graphics.drawString(font, "Личный сценарий сохраняется у NPC; групповые команды действуют на NPC рядом.",
                 left + 20, top + 326, 0xA0D8A0);
-        graphics.drawString(font, "Для действия «На метку» сначала сохрани точку актёра в режиссёрском пульте.",
+        graphics.drawString(font, "«Реплика: текст» показывает сообщение в чате и субтитр над NPC.",
                 left + 20, top + 342, 0xB8D9FF);
-        graphics.drawString(font, status, left + 20, top + 360, 0xE0E0E0);
+        graphics.drawString(font, "Субтитр держится примерно 3–12 секунд в зависимости от длины реплики.",
+                left + 20, top + 358, 0xB8D9FF);
+        graphics.drawString(font, "Для «На метку» сначала сохрани точку актёра в режиссёрском пульте.",
+                left + 20, top + 374, 0xAAAAAA);
+        graphics.drawString(font, status, left + 20, top + 388, 0xE0E0E0);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
