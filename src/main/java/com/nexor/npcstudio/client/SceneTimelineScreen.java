@@ -76,7 +76,7 @@ public class SceneTimelineScreen extends Screen {
                 .bounds(left + 524, top + 272, 116, 22).build());
 
         addRenderableWidget(Button.builder(Component.literal("Пример диалога"), b ->
-                        scriptBox.setValue("Сразу реплика: Привет! Ты уже готов к съёмке?\nЧерез 3 секунды говорит: Да, начинаем прямо сейчас!\nЧерез 3 секунды кивает.")))
+                        scriptBox.setValue("Сразу реплика: Привет! Ты уже готов к съёмке?\nЧерез 3 секунды говорит: Да, начинаем прямо сейчас!\nЧерез 3 секунды кивает."))
                 .bounds(left + 20, top + 394, 190, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Назад"), b -> onClose())
                 .bounds(left + 265, top + 394, 130, 22).build());
