@@ -502,6 +502,19 @@ public class StudioNpcEntity extends PathfinderMob {
     }
 
     private void applySceneTimelineCue(String action) {
+        if (action.startsWith("say:")) {
+            String line = clean(action.substring(4), 240, "");
+            if (!line.isBlank() && level() instanceof ServerLevel serverLevel) {
+                Component message = Component.literal(getDisplayNameText() + ": " + line);
+                for (net.minecraft.server.level.ServerPlayer viewer : serverLevel.players()) {
+                    if (viewer.distanceToSqr(this) <= 24.0D * 24.0D) {
+                        viewer.displayClientMessage(message, false);
+                    }
+                }
+            }
+            setStagePose("talk");
+            return;
+        }
         switch (action) {
             case "pose_idle" -> setStagePose("idle");
             case "pose_talk" -> setStagePose("talk");
@@ -601,6 +614,9 @@ public class StudioNpcEntity extends PathfinderMob {
         String value = source.trim().toLowerCase(Locale.ROOT);
 
         if (TIMELINE_ACTIONS.contains(value)) return value;
+
+        Matcher spoken = Pattern.compile("(?iu)^(?:реплика\\s*[:：]|говорит\\s*[:：]|скажи(?:\\s+)?[:：]?\\s+|произнеси(?:\\s+)?[:：]?\\s+)(.+)$").matcher(source.trim());
+        if (spoken.matches()) return "say:" + spoken.group(1).trim();
 
         if (value.contains("замри") || value.contains("замереть") || value.contains("не двигайся")
                 || value.contains("остановись") || value.contains("останавлива") || value.contains("зафиксируй")) return "hold";
