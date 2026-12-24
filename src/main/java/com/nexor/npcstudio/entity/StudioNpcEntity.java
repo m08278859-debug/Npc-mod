@@ -625,6 +625,7 @@ public class StudioNpcEntity extends PathfinderMob {
 
     private void clearConversation(boolean resetPose) {
         int previousPartnerId = conversationPartnerId;
+        boolean hadConversation = previousPartnerId >= 0;
         conversationPartnerId = -1;
         conversationRemainingTicks = 0;
         conversationBeatTicks = 0;
@@ -647,7 +648,7 @@ public class StudioNpcEntity extends PathfinderMob {
                 }
             }
         }
-        if (resetPose) {
+        if (resetPose && hadConversation) {
             if (isStageLocked()) setStageLocked(false);
             setStagePose("idle");
             showSpeechLine("Разговор окончен");
@@ -866,6 +867,15 @@ public class StudioNpcEntity extends PathfinderMob {
             if (action == null) return null;
 
             int actionDurationTicks = -1;
+            if (action.startsWith("conversation:")) {
+                int separator = action.lastIndexOf(':');
+                try {
+                    actionDurationTicks = Integer.parseInt(action.substring(separator + 1));
+                } catch (NumberFormatException exception) {
+                    return null;
+                }
+                if (actionDurationTicks < 1 || actionDurationTicks > 1728000) return null;
+            }
             if (action.startsWith("pose_") || action.equals("hold")) {
                 Matcher duration = TIMELINE_DURATION.matcher(actionText);
                 if (duration.find()) {
@@ -883,7 +893,8 @@ public class StudioNpcEntity extends PathfinderMob {
                 if (resetTick > 1728000L) return null;
                 cues.add(new TimelineCue((int) resetTick, action.equals("hold") ? "release" : "pose_idle"));
             }
-            nextAutomaticTick = Math.max(nextAutomaticTick, tick);
+            nextAutomaticTick = Math.max(nextAutomaticTick,
+                    tick + Math.max(actionDurationTicks, 0));
         }
 
         return cues.size() > 10000 ? null : cues;
