@@ -40,7 +40,7 @@ public class SceneTimelineScreen extends Screen {
                 Component.literal("Сценарий"), Component.literal("Пиши сценарий по строкам..."));
         scriptBox.setCharacterLimit(100000);
         scriptBox.setValue(npc.getSceneTimeline().isBlank()
-                ? "Сразу актёр машает рукой.\nЧерез 2 секунды начинает говорить.\nЧерез 4 секунды удивляется.\nЧерез 6 секунд возвращается в обычную позу."
+                ? "Сразу актёр машет рукой.\nЧерез 2 секунды начинает говорить.\nЧерез 4 секунды удивляется.\nЧерез 6 секунд возвращается в обычную позу."
                 : npc.getSceneTimeline());
         addRenderableWidget(scriptBox);
         scriptBox.setFocused(true);
@@ -65,8 +65,8 @@ public class SceneTimelineScreen extends Screen {
         addRenderableWidget(Button.builder(Component.literal("Спор"), b ->
                         scriptBox.setValue("Сразу актёр сердится.\nЧерез 2 секунды указывает пальцем.\nЧерез 4 секунды громко говорит.\nЧерез 6 секунд пожимает плечами."))
                 .bounds(left + 146, top + 272, 116, 22).build());
-        addRenderableWidget(Button.builder(Component.literal("Реакция"), b ->
-                        scriptBox.setValue("Сразу актёр задумался.\nЧерез 2 секунды удивляется.\nЧерез 4 секунды смеётся.\nЧерез 6 секунд кивает."))
+        addRenderableWidget(Button.builder(Component.literal("Диалог"), b ->
+                        scriptBox.setValue("Сразу разговаривает с Алексом 1 минуту.\nЧерез 65 секунд говорит Алексу: «На этом всё!»\nЧерез 68 секунд смотрит в камеру."))
                 .bounds(left + 272, top + 272, 116, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Подход"), b ->
                         scriptBox.setValue("Сразу актёр подходит к режиссёру.\nЧерез 3 секунды замирает на месте.\nЧерез 4 секунды приветствует."))
@@ -105,7 +105,7 @@ public class SceneTimelineScreen extends Screen {
                 width / 2, top + 14, 0xFFFFFF);
         graphics.drawString(font, "Пиши обычными русскими фразами. Каждую сцену можно начинать с новой строки.",
                 left + 20, top + 38, 0xB8D9FF);
-        graphics.drawString(font, "Например: «Сразу машет рукой», затем «Через 2 секунды говорит».",
+        graphics.drawString(font, "Примеры: «разговаривает с Алексом 1 минуту», «говорит Алексу: Привет!», «смеётся 5 секунд».",
                 left + 20, top + 52, 0xB8D9FF);
         graphics.drawString(font, "До 10 000 действий • до 24 часов • до 100 000 символов.",
                 left + 20, top + 310, 0xAAAAAA);
