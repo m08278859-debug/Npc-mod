@@ -95,11 +95,23 @@ public class StudioNpcEntity extends PathfinderMob {
             "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think",
             "pose_angry", "pose_sad", "pose_laugh", "pose_nod", "pose_shrug", "pose_hands_up",
             "hold", "release", "clap", "marker", "jump", "walk_to_director",
-            "mark_position", "return_to_mark", "face_camera"
+            "mark_position", "return_to_mark", "face_camera", "cut"
     );
 
     private static final Pattern TIMELINE_RELATIVE_TIME = Pattern.compile(
             "через\\s+(\\d+)\\s*(секунд[а-я]*|сек\\.?|с\\b|минут[а-я]*|мин\\.?|час[а-я]*|ч\\.?)",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern TIMELINE_CONVERSATION = Pattern.compile(
+            "(?iu)(?:разговаривает|разговаривают|общается|общаются|беседует|беседуют|поговорить|разговаривай|общаться)\\s+(?:с|со)\\s+(.+?)\\s+(?:в течение\\s+)?(\\d+)\\s*(секунд[а-я]*|сек\\.?|с\\b|минут[а-я]*|мин\\.?|час[а-я]*|ч\\.?)$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern TIMELINE_DIRECTED_SPEECH = Pattern.compile(
+            "(?iu)^(?:говорит|обращается\\s+к|кричит|шепчет)\\s+(.+?)\\s*[:：]\\s*(.+)$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern TIMELINE_LOOK_AT = Pattern.compile(
+            "(?iu)^(?:смотрит|посмотри|повернись|обернись)\\s+(?:на|к)\\s+(.+)$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern TIMELINE_DURATION = Pattern.compile(
+            "(?iu)\\s+(?:на\\s+|в течение\\s+)?(\\d+)\\s*(секунд[а-я]*|сек\\.?|с\\b|минут[а-я]*|мин\\.?|час[а-я]*|ч\\.?)$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern TIMELINE_SPLIT = Pattern.compile(
             "(?<=[.!?])\\s+|[;\\n]+|,\\s*(?=через\\s|затем\\b|потом\\b|после этого\\b|далее\\b)",
@@ -129,6 +141,26 @@ public class StudioNpcEntity extends PathfinderMob {
     private List<TimelineCue> sceneTimelineCues = List.of();
     private Vec3 sceneTimelineDestination;
     private Vec3 sceneMarkPosition;
+    private int conversationPartnerId = -1;
+    private int conversationRemainingTicks;
+    private int conversationBeatTicks;
+    private int conversationTurn;
+    private boolean conversationLeader;
+
+    private static final String[] CONVERSATION_LEAD_LINES = {
+            "Нужно обсудить наш план.", "У меня появилась одна идея.",
+            "Как думаешь, что нам делать дальше?", "Я хотел кое-что уточнить.",
+            "Кажется, мы забыли одну важную деталь.", "Давай попробуем другой вариант.",
+            "Хорошо, тогда договорились.", "Мне кажется, всё получится.",
+            "Есть ещё один вопрос.", "Давай сначала всё проверим."
+    };
+    private static final String[] CONVERSATION_REPLY_LINES = {
+            "Я слушаю, продолжай.", "Звучит интересно.", "Думаю, это хорошая мысль.",
+            "Согласен, так будет лучше.", "Давай проверим на месте.",
+            "Я как раз хотел предложить то же самое.", "Хорошо, я понял.",
+            "Тогда решено.", "Не уверен, но можем попробовать.",
+            "Отлично, приступим."
+    };
 
     public StudioNpcEntity(EntityType<? extends PathfinderMob> type, Level level) {
         super(type, level);
@@ -195,6 +227,7 @@ public class StudioNpcEntity extends PathfinderMob {
         if (!level().isClientSide) {
             tickStageVehicleDriver();
             tickSceneTimeline();
+            tickConversation();
             tickSpeechBubble();
         }
         if (!level().isClientSide && tickCount % 20 == 0) {
@@ -465,6 +498,162 @@ public class StudioNpcEntity extends PathfinderMob {
         }
     }
 
+    /** Finds the closest studio actor by display name in the same scene area. */
+    private StudioNpcEntity findNearbyNpc(String rawName) {
+        if (rawName == null || rawName.isBlank()) return null;
+        String requested = rawName.trim().toLowerCase(Locale.ROOT)
+                .replaceAll("[.!?,;:：]+$", "");
+        return level().getEntitiesOfClass(StudioNpcEntity.class, getBoundingBox().inflate(24.0D),
+                        actor -> actor != this && actor.isAlive()
+                                && actor.distanceToSqr(this) <= 24.0D * 24.0D)
+                .stream()
+                .filter(actor -> {
+                    String candidate = actor.getDisplayNameText().toLowerCase(Locale.ROOT);
+                    return candidate.equals(requested) || requested.startsWith(candidate)
+                            || candidate.startsWith(requested);
+                })
+                .min(Comparator.<StudioNpcEntity>comparingInt(actor ->
+                                actor.getDisplayNameText().equalsIgnoreCase(requested) ? 0 : 1)
+                        .thenComparingDouble(this::distanceToSqr))
+                .orElse(null);
+    }
+
+    private static int parseDurationTicks(String amountText, String unitText) {
+        try {
+            int amount = Integer.parseInt(amountText);
+            if (amount < 1) return -1;
+            String unit = unitText.toLowerCase(Locale.ROOT);
+            int multiplier = unit.startsWith("час") || unit.startsWith("ч") ? 3600
+                    : unit.startsWith("мин") ? 60 : 1;
+            long ticks = Math.multiplyExact(Math.multiplyExact((long) amount, multiplier), 20L);
+            return ticks > 1728000L ? -1 : (int) ticks;
+        } catch (ArithmeticException | NumberFormatException exception) {
+            return -1;
+        }
+    }
+
+    private static void broadcastDialogue(StudioNpcEntity speaker, String line) {
+        if (!(speaker.level() instanceof ServerLevel serverLevel)) return;
+        speaker.showSpeechLine(line);
+        Component message = Component.literal(speaker.getDisplayNameText() + ": " + line);
+        for (net.minecraft.server.level.ServerPlayer viewer : serverLevel.players()) {
+            if (viewer.distanceToSqr(speaker) <= 24.0D * 24.0D) {
+                viewer.displayClientMessage(message, false);
+            }
+        }
+    }
+
+    private boolean startConversationWith(String targetName, int durationTicks) {
+        if (level().isClientSide || durationTicks < 1 || durationTicks > 1728000) return false;
+        StudioNpcEntity partner = findNearbyNpc(targetName);
+        if (partner == null) {
+            showSpeechLine("Рядом не найден NPC: " + clean(targetName, 32, ""));
+            return false;
+        }
+
+        clearConversation(false);
+        partner.clearConversation(false);
+        conversationPartnerId = partner.getId();
+        conversationRemainingTicks = durationTicks;
+        conversationBeatTicks = 1;
+        conversationTurn = 0;
+        conversationLeader = true;
+
+        partner.conversationPartnerId = getId();
+        partner.conversationRemainingTicks = durationTicks;
+        partner.conversationBeatTicks = 0;
+        partner.conversationTurn = 0;
+        partner.conversationLeader = false;
+
+        if (isStageLocked()) setStageLocked(false);
+        if (partner.isStageLocked()) partner.setStageLocked(false);
+        getNavigation().stop();
+        partner.getNavigation().stop();
+        setStagePose("talk");
+        partner.setStagePose("talk");
+        getLookControl().setLookAt(partner, 30.0F, 30.0F);
+        partner.getLookControl().setLookAt(this, 30.0F, 30.0F);
+        showSpeechLine("Начинает разговор с " + partner.getDisplayNameText());
+        return true;
+    }
+
+    private void speakToNpc(String targetName, String line) {
+        StudioNpcEntity partner = findNearbyNpc(targetName);
+        if (partner == null) {
+            showSpeechLine("Не найден NPC: " + clean(targetName, 32, ""));
+            return;
+        }
+        getNavigation().stop();
+        partner.getNavigation().stop();
+        setStagePose("talk");
+        partner.setStagePose("talk");
+        getLookControl().setLookAt(partner, 30.0F, 30.0F);
+        partner.getLookControl().setLookAt(this, 30.0F, 30.0F);
+        broadcastDialogue(this, line);
+        partner.showSpeechLine("Слушает " + getDisplayNameText());
+    }
+
+    private void tickConversation() {
+        if (!conversationLeader || !(level() instanceof ServerLevel serverLevel)) return;
+        Entity entity = serverLevel.getEntity(conversationPartnerId);
+        if (!(entity instanceof StudioNpcEntity partner) || !partner.isAlive()) {
+            clearConversation(false);
+            return;
+        }
+        if (conversationRemainingTicks <= 0) {
+            clearConversation(true);
+            return;
+        }
+
+        getLookControl().setLookAt(partner, 30.0F, 30.0F);
+        partner.getLookControl().setLookAt(this, 30.0F, 30.0F);
+        if (--conversationBeatTicks <= 0) {
+            boolean leaderSpeaks = conversationTurn % 2 == 0;
+            StudioNpcEntity speaker = leaderSpeaks ? this : partner;
+            String[] lines = leaderSpeaks ? CONVERSATION_LEAD_LINES : CONVERSATION_REPLY_LINES;
+            String line = lines[(conversationTurn / 2) % lines.length];
+            broadcastDialogue(speaker, line);
+            conversationTurn++;
+            conversationBeatTicks = 60;
+        }
+        conversationRemainingTicks--;
+        partner.conversationRemainingTicks = conversationRemainingTicks;
+        if (conversationRemainingTicks <= 0) {
+            clearConversation(true);
+        }
+    }
+
+    private void clearConversation(boolean resetPose) {
+        int previousPartnerId = conversationPartnerId;
+        conversationPartnerId = -1;
+        conversationRemainingTicks = 0;
+        conversationBeatTicks = 0;
+        conversationTurn = 0;
+        conversationLeader = false;
+
+        if (previousPartnerId >= 0 && level() instanceof ServerLevel serverLevel) {
+            Entity previous = serverLevel.getEntity(previousPartnerId);
+            if (previous instanceof StudioNpcEntity partner
+                    && partner.conversationPartnerId == getId()) {
+                partner.conversationPartnerId = -1;
+                partner.conversationRemainingTicks = 0;
+                partner.conversationBeatTicks = 0;
+                partner.conversationTurn = 0;
+                partner.conversationLeader = false;
+                if (resetPose) {
+                    if (partner.isStageLocked()) partner.setStageLocked(false);
+                    partner.setStagePose("idle");
+                    partner.showSpeechLine("Разговор окончен");
+                }
+            }
+        }
+        if (resetPose) {
+            if (isStageLocked()) setStageLocked(false);
+            setStagePose("idle");
+            showSpeechLine("Разговор окончен");
+        }
+    }
+
     public static boolean isValidSceneTimeline(String script) {
         List<TimelineCue> parsed = parseSceneTimeline(script);
         return parsed != null && !parsed.isEmpty();
@@ -507,6 +696,7 @@ public class StudioNpcEntity extends PathfinderMob {
     public void stopSceneTimeline() {
         sceneTimelineActive = false;
         sceneTimelineIndex = 0;
+        clearConversation(true);
         if (isStageLocked()) setStageLocked(false);
         getNavigation().stop();
     }
@@ -514,7 +704,7 @@ public class StudioNpcEntity extends PathfinderMob {
     private void tickSceneTimeline() {
         if (!sceneTimelineActive) return;
         long elapsed = level().getGameTime() - sceneTimelineStartGameTime;
-        while (sceneTimelineIndex < sceneTimelineCues.size()
+        while (sceneTimelineActive && sceneTimelineIndex < sceneTimelineCues.size()
                 && sceneTimelineCues.get(sceneTimelineIndex).tick() <= elapsed) {
             applySceneTimelineCue(sceneTimelineCues.get(sceneTimelineIndex).action());
             sceneTimelineIndex++;
@@ -525,6 +715,39 @@ public class StudioNpcEntity extends PathfinderMob {
     }
 
     private void applySceneTimelineCue(String action) {
+        if (action.startsWith("conversation:")) {
+            int separator = action.lastIndexOf(':');
+            if (separator > "conversation:".length()) {
+                String target = action.substring("conversation:".length(), separator);
+                try {
+                    int duration = Integer.parseInt(action.substring(separator + 1));
+                    if (!startConversationWith(target, duration)) {
+                        showSpeechLine("Не удалось начать разговор с " + clean(target, 32, ""));
+                    }
+                } catch (NumberFormatException exception) {
+                    showSpeechLine("Ошибка длительности разговора");
+                }
+            }
+            return;
+        }
+        if (action.startsWith("say_to:")) {
+            int separator = action.indexOf('|', "say_to:".length());
+            if (separator > "say_to:".length()) {
+                speakToNpc(action.substring("say_to:".length(), separator),
+                        action.substring(separator + 1));
+            }
+            return;
+        }
+        if (action.startsWith("look_at:")) {
+            StudioNpcEntity target = findNearbyNpc(action.substring("look_at:".length()));
+            if (target != null) {
+                getNavigation().stop();
+                getLookControl().setLookAt(target, 30.0F, 30.0F);
+            } else {
+                showSpeechLine("Не найден NPC для взгляда");
+            }
+            return;
+        }
         if (action.startsWith("say:")) {
             String line = clean(action.substring(4), 240, "");
             if (!line.isBlank() && level() instanceof ServerLevel serverLevel) {
@@ -571,6 +794,14 @@ public class StudioNpcEntity extends PathfinderMob {
                     getLookControl().setLookAt(sceneTimelineDestination.x,
                             sceneTimelineDestination.y + 1.5D, sceneTimelineDestination.z, 30.0F, 30.0F);
                 }
+            }
+            case "cut" -> {
+                sceneTimelineActive = false;
+                sceneTimelineIndex = sceneTimelineCues.size();
+                getNavigation().stop();
+                clearConversation(true);
+                if (isStageLocked()) setStageLocked(false);
+                setStagePose("idle");
             }
             case "jump" -> getJumpControl().jump();
             case "clap" -> level().playSound(null, blockPosition(),
@@ -632,8 +863,26 @@ public class StudioNpcEntity extends PathfinderMob {
             }
 
             String action = detectTimelineAction(actionText);
-            if (tick < 0 || tick > 1728000 || action == null) return null;
+            if (action == null) return null;
+
+            int actionDurationTicks = -1;
+            if (action.startsWith("pose_") || action.equals("hold")) {
+                Matcher duration = TIMELINE_DURATION.matcher(actionText);
+                if (duration.find()) {
+                    actionDurationTicks = parseDurationTicks(duration.group(1), duration.group(2));
+                    if (actionDurationTicks < 1) return null;
+                    actionText = actionText.substring(0, duration.start()).trim();
+                    action = detectTimelineAction(actionText);
+                    if (action == null) return null;
+                }
+            }
+            if (tick < 0 || tick > 1728000) return null;
             cues.add(new TimelineCue(tick, action));
+            if (actionDurationTicks > 0) {
+                long resetTick = (long) tick + actionDurationTicks;
+                if (resetTick > 1728000L) return null;
+                cues.add(new TimelineCue((int) resetTick, action.equals("hold") ? "release" : "pose_idle"));
+            }
             nextAutomaticTick = Math.max(nextAutomaticTick, tick);
         }
 
@@ -646,8 +895,28 @@ public class StudioNpcEntity extends PathfinderMob {
 
         if (TIMELINE_ACTIONS.contains(value)) return value;
 
+        Matcher conversation = TIMELINE_CONVERSATION.matcher(source.trim());
+        if (conversation.find()) {
+            int duration = parseDurationTicks(conversation.group(2), conversation.group(3));
+            if (duration > 0) {
+                String target = conversation.group(1).trim();
+                return "conversation:" + target + ":" + duration;
+            }
+        }
+
+        Matcher directed = TIMELINE_DIRECTED_SPEECH.matcher(source.trim());
+        if (directed.matches()) {
+            return "say_to:" + directed.group(1).trim() + "|" + directed.group(2).trim();
+        }
+
+        Matcher lookAt = TIMELINE_LOOK_AT.matcher(source.trim());
+        if (lookAt.matches()) return "look_at:" + lookAt.group(1).trim();
+
         Matcher spoken = Pattern.compile("(?iu)^(?:реплика\\s*[:：]|говорит\\s*[:：]|скажи(?:\\s+)?[:：]?\\s+|произнеси(?:\\s+)?[:：]?\\s+)(.+)$").matcher(source.trim());
         if (spoken.matches()) return "say:" + spoken.group(1).trim();
+
+        if (value.equals("снято") || value.contains("стоп камера") || value.contains("конец сцены")
+                || value.contains("снять дубль") || value.contains("режиссёр сказал стоп")) return "cut";
 
         if (value.contains("замри") || value.contains("замереть") || value.contains("не двигайся")
                 || value.contains("остановись") || value.contains("останавлива") || value.contains("зафиксируй")) return "hold";
