@@ -95,7 +95,7 @@ public class StudioNpcEntity extends PathfinderMob {
             "pose_idle", "pose_talk", "pose_point", "pose_surprised", "pose_wave", "pose_think",
             "pose_angry", "pose_sad", "pose_laugh", "pose_nod", "pose_shrug", "pose_hands_up",
             "hold", "release", "clap", "marker", "jump", "walk_to_director",
-            "mark_position", "return_to_mark"
+            "mark_position", "return_to_mark", "face_camera"
     );
 
     private static final Pattern TIMELINE_RELATIVE_TIME = Pattern.compile(
@@ -565,6 +565,13 @@ public class StudioNpcEntity extends PathfinderMob {
                             sceneTimelineDestination.z, 0.9D);
                 }
             }
+            case "face_camera" -> {
+                if (sceneTimelineDestination != null) {
+                    getNavigation().stop();
+                    getLookControl().setLookAt(sceneTimelineDestination.x,
+                            sceneTimelineDestination.y + 1.5D, sceneTimelineDestination.z, 30.0F, 30.0F);
+                }
+            }
             case "jump" -> getJumpControl().jump();
             case "clap" -> level().playSound(null, blockPosition(),
                     SoundEvents.WOODEN_BUTTON_CLICK_ON, SoundSource.PLAYERS, 1.0F, 0.72F);
@@ -649,6 +656,9 @@ public class StudioNpcEntity extends PathfinderMob {
         if (value.contains("подойди к режисс") || value.contains("подходит к режисс")
                 || value.contains("идёт к режисс") || value.contains("иди к режисс")
                 || value.contains("подойти к режисс") || value.contains("выйти к режисс")) return "walk_to_director";
+        if (value.contains("смотри в камеру") || value.contains("посмотри в камеру")
+                || value.contains("взгляд в камеру") || value.contains("повернись к камере")
+                || value.contains("смотрит на камеру")) return "face_camera";
         if (value.contains("прыг")) return "jump";
         if (value.contains("хлопуш") || value.contains("сигнал дубля") || value.contains("хлопни")) return "clap";
         if (value.contains("метк") && (value.contains("вернись") || value.contains("возвращ")

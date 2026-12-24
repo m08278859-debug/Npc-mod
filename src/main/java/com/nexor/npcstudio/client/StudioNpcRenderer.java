@@ -29,25 +29,6 @@ public class StudioNpcRenderer extends MobRenderer<StudioNpcEntity, StudioNpcRen
         return entity.getTextureLocation();
     }
 
-    @Override
-    protected boolean shouldShowName(StudioNpcEntity entity) {
-        return !entity.getSpeechText().isBlank() || super.shouldShowName(entity);
-    }
-
-    @Override
-    protected void renderNameTag(StudioNpcEntity entity, net.minecraft.network.chat.Component displayName,
-                                 PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
-        super.renderNameTag(entity, displayName, poseStack, buffer, packedLight);
-        String speech = entity.getSpeechText();
-        if (speech.isBlank()) return;
-
-        poseStack.pushPose();
-        poseStack.translate(0.0D, 0.28D, 0.0D);
-        super.renderNameTag(entity, net.minecraft.network.chat.Component.literal("«" + speech + "»"),
-                poseStack, buffer, packedLight);
-        poseStack.popPose();
-    }
-
     /** Small performance poses layered over the normal villager walk/talk animation. */
     static final class CinematicVillagerModel extends VillagerModel<StudioNpcEntity> {
         CinematicVillagerModel(ModelPart root) {
