@@ -757,6 +757,18 @@ public class StudioNpcEntity extends PathfinderMob {
             }
             return;
         }
+        if (action.startsWith("actor_walk_to_director:")) {
+            String actorName = action.substring("actor_walk_to_director:".length());
+            if (isThisActorNamed(actorName)) {
+                setStageLocked(false);
+                setStagePose("walk");
+                if (sceneTimelineDestination != null) {
+                    getNavigation().moveTo(sceneTimelineDestination.x, sceneTimelineDestination.y,
+                            sceneTimelineDestination.z, 0.9D);
+                }
+            }
+            return;
+        }
         if (action.startsWith("actor_approach:")) {
             int separator = action.indexOf('|', "actor_approach:".length());
             if (separator > "actor_approach:".length()
@@ -1115,7 +1127,12 @@ public class StudioNpcEntity extends PathfinderMob {
 
         Matcher namedApproach = TIMELINE_NAMED_APPROACH.matcher(source.trim());
         if (namedApproach.matches()) {
-            return "actor_approach:" + namedApproach.group(1).trim() + "|" + namedApproach.group(2).trim();
+            String actorName = namedApproach.group(1).trim();
+            String targetName = namedApproach.group(2).trim();
+            if (targetName.toLowerCase(Locale.ROOT).contains("режисс")) {
+                return "actor_walk_to_director:" + actorName;
+            }
+            return "actor_approach:" + actorName + "|" + targetName;
         }
 
         Matcher namedLook = TIMELINE_NAMED_LOOK.matcher(source.trim());
@@ -1181,7 +1198,8 @@ public class StudioNpcEntity extends PathfinderMob {
                 || value.contains("подойти к режисс") || value.contains("выйти к режисс")) return "walk_to_director";
         if (value.contains("смотри в камеру") || value.contains("посмотри в камеру")
                 || value.contains("взгляд в камеру") || value.contains("повернись к камере")
-                || value.contains("смотрит на камеру")) return "face_camera";
+                || value.contains("смотрит на камеру") || value.contains("смотрит в камеру")
+                || value.contains("глядит в камеру")) return "face_camera";
         if (value.contains("прыг")) return "jump";
         if (value.contains("хлопуш") || value.contains("сигнал дубля") || value.contains("хлопни")) return "clap";
         if (value.contains("метк") && (value.contains("вернись") || value.contains("возвращ")
