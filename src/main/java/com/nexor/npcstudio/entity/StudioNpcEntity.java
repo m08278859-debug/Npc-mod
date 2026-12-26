@@ -104,6 +104,18 @@ public class StudioNpcEntity extends PathfinderMob {
     private static final Pattern TIMELINE_CONVERSATION = Pattern.compile(
             "(?iu)(?:разговаривает|разговаривают|общается|общаются|беседует|беседуют|поговорить|разговаривай|общаться)\\s+(?:с|со)\\s+(.+?)\\s+(?:в течение\\s+)?(\\d+)\\s*(секунд[а-я]*|сек\\.?|с\\b|минут[а-я]*|мин\\.?|час[а-я]*|ч\\.?)$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern TIMELINE_NAMED_SPEECH = Pattern.compile(
+            "(?iu)^(.+?)\\s+(?:говорит|отвечает|произносит|кричит|шепчет)\\s*[:：]\\s*(.+)$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern TIMELINE_NAMED_CONVERSATION = Pattern.compile(
+            "(?iu)^(.+?)\\s+(?:разговаривает|общается|беседует)\\s+(?:с|со)\\s+(.+?)\\s+(?:в течение\\s+)?(\\d+)\\s*(секунд[а-я]*|сек\\.?|с\\b|минут[а-я]*|мин\\.?|час[а-я]*|ч\\.?)$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern TIMELINE_NAMED_APPROACH = Pattern.compile(
+            "(?iu)^(.+?)\\s+(?:подходит к|идёт к|идет к|направляется к|следует за)\\s+(.+)$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern TIMELINE_NAMED_LOOK = Pattern.compile(
+            "(?iu)^(.+?)\\s+(?:смотрит на|смотрит к|поворачивается к|оборачивается к)\\s+(.+)$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern TIMELINE_DIRECTED_SPEECH = Pattern.compile(
             "(?iu)^(?:говорит|обращается\\s+к|кричит|шепчет)\\s+(.+?)\\s*[:：]\\s*(.+)$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
@@ -716,6 +728,44 @@ public class StudioNpcEntity extends PathfinderMob {
     }
 
     private void applySceneTimelineCue(String action) {
+        if (action.startsWith("actor_say:")) {
+            int separator = action.indexOf('|', "actor_say:".length());
+            if (separator > "actor_say:".length()
+                    && isThisActorNamed(action.substring("actor_say:".length(), separator))) {
+                runNamedDialogue(action.substring(separator + 1));
+            }
+            return;
+        }
+        if (action.startsWith("actor_conversation:")) {
+            String[] parts = action.substring("actor_conversation:".length()).split("\\\\|", 3);
+            if (parts.length == 3 && isThisActorNamed(parts[0])) {
+                try {
+                    int duration = Integer.parseInt(parts[2]);
+                    if (!startConversationWith(parts[1], duration)) {
+                        showSpeechLine("Не удалось начать разговор с " + clean(parts[1], 32, ""));
+                    }
+                } catch (NumberFormatException exception) {
+                    showSpeechLine("Ошибка длительности разговора");
+                }
+            }
+            return;
+        }
+        if (action.startsWith("actor_approach:")) {
+            int separator = action.indexOf('|', "actor_approach:".length());
+            if (separator > "actor_approach:".length()
+                    && isThisActorNamed(action.substring("actor_approach:".length(), separator))) {
+                runNamedApproach(action.substring(separator + 1));
+            }
+            return;
+        }
+        if (action.startsWith("actor_look:")) {
+            int separator = action.indexOf('|', "actor_look:".length());
+            if (separator > "actor_look:".length()
+                    && isThisActorNamed(action.substring("actor_look:".length(), separator))) {
+                runNamedLook(action.substring(separator + 1));
+            }
+            return;
+        }
         if (action.startsWith("conversation:")) {
             int separator = action.lastIndexOf(':');
             if (separator > "conversation:".length()) {
@@ -867,6 +917,16 @@ public class StudioNpcEntity extends PathfinderMob {
             if (action == null) return null;
 
             int actionDurationTicks = -1;
+            if (action.startsWith("actor_conversation:")) {
+                String[] partsForDuration = action.substring("actor_conversation:".length()).split("\\\\|", 3);
+                if (partsForDuration.length != 3) return null;
+                try {
+                    actionDurationTicks = Integer.parseInt(partsForDuration[2]);
+                } catch (NumberFormatException exception) {
+                    return null;
+                }
+                if (actionDurationTicks < 1 || actionDurationTicks > 1728000) return null;
+            }
             if (action.startsWith("conversation:")) {
                 int separator = action.lastIndexOf(':');
                 try {
@@ -900,11 +960,72 @@ public class StudioNpcEntity extends PathfinderMob {
         return cues.size() > 10000 ? null : cues;
     }
 
+    private boolean isThisActorNamed(String requestedName) {
+        if (requestedName == null || requestedName.isBlank()) return false;
+        String requested = requestedName.trim().toLowerCase(Locale.ROOT)
+                .replaceAll("[.!?,;:：]+$", "");
+        String ownName = getDisplayNameText().trim().toLowerCase(Locale.ROOT);
+        return ownName.equals(requested);
+    }
+
+    private void runNamedDialogue(String rawLine) {
+        String line = clean(rawLine, 240, "");
+        if (line.isBlank()) return;
+        setStagePose("talk");
+        broadcastDialogue(this, line);
+    }
+
+    private void runNamedApproach(String targetName) {
+        StudioNpcEntity target = findNearbyNpc(targetName);
+        if (target == null) {
+            showSpeechLine("Не найден актёр: " + clean(targetName, 32, ""));
+            return;
+        }
+        setStageLocked(false);
+        target.setStageLocked(false);
+        setStagePose("walk");
+        getNavigation().moveTo(target, 0.9D);
+    }
+
+    private void runNamedLook(String targetName) {
+        StudioNpcEntity target = findNearbyNpc(targetName);
+        if (target == null) {
+            showSpeechLine("Не найден актёр: " + clean(targetName, 32, ""));
+            return;
+        }
+        getNavigation().stop();
+        getLookControl().setLookAt(target, 30.0F, 30.0F);
+    }
+
     private static String detectTimelineAction(String source) {
         if (source == null || source.isBlank()) return null;
         String value = source.trim().toLowerCase(Locale.ROOT);
 
         if (TIMELINE_ACTIONS.contains(value)) return value;
+
+        Matcher namedConversation = TIMELINE_NAMED_CONVERSATION.matcher(source.trim());
+        if (namedConversation.matches()) {
+            int duration = parseDurationTicks(namedConversation.group(3), namedConversation.group(4));
+            if (duration > 0) {
+                return "actor_conversation:" + namedConversation.group(1).trim()
+                        + "|" + namedConversation.group(2).trim() + "|" + duration;
+            }
+        }
+
+        Matcher namedSpeech = TIMELINE_NAMED_SPEECH.matcher(source.trim());
+        if (namedSpeech.matches()) {
+            return "actor_say:" + namedSpeech.group(1).trim() + "|" + namedSpeech.group(2).trim();
+        }
+
+        Matcher namedApproach = TIMELINE_NAMED_APPROACH.matcher(source.trim());
+        if (namedApproach.matches()) {
+            return "actor_approach:" + namedApproach.group(1).trim() + "|" + namedApproach.group(2).trim();
+        }
+
+        Matcher namedLook = TIMELINE_NAMED_LOOK.matcher(source.trim());
+        if (namedLook.matches()) {
+            return "actor_look:" + namedLook.group(1).trim() + "|" + namedLook.group(2).trim();
+        }
 
         Matcher conversation = TIMELINE_CONVERSATION.matcher(source.trim());
         if (conversation.find()) {

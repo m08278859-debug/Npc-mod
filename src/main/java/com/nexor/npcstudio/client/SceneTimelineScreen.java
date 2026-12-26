@@ -66,7 +66,7 @@ public class SceneTimelineScreen extends Screen {
                         scriptBox.setValue("Сразу актёр сердится.\nЧерез 2 секунды указывает пальцем.\nЧерез 4 секунды громко говорит.\nЧерез 6 секунд пожимает плечами."))
                 .bounds(left + 146, top + 272, 116, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Диалог"), b ->
-                        scriptBox.setValue("Сразу разговаривает с Алексом 1 минуту.\nЧерез 65 секунд говорит Алексу: «На этом всё!»\nЧерез 68 секунд смотрит в камеру."))
+                        scriptBox.setValue("Сразу Иван подходит к Алексу.\\nЧерез 2 секунды Иван говорит: «Привет, Алекс!»\\nЧерез 4 секунды Алекс отвечает: «Привет! Что случилось?»\\nЧерез 7 секунд Иван говорит: «Нужно обсудить план.»\\nЧерез 10 секунд Иван разговаривает с Алексом 1 минуту."))
                 .bounds(left + 272, top + 272, 116, 22).build());
         addRenderableWidget(Button.builder(Component.literal("Подход"), b ->
                         scriptBox.setValue("Сразу актёр подходит к режиссёру.\nЧерез 3 секунды замирает на месте.\nЧерез 4 секунды приветствует."))
@@ -105,11 +105,11 @@ public class SceneTimelineScreen extends Screen {
                 width / 2, top + 14, 0xFFFFFF);
         graphics.drawString(font, "Пиши обычными русскими фразами. Каждую сцену можно начинать с новой строки.",
                 left + 20, top + 38, 0xB8D9FF);
-        graphics.drawString(font, "Примеры: «разговаривает с Алексом 1 минуту», «говорит Алексу: Привет!», «смеётся 5 секунд».",
+        graphics.drawString(font, "Для группы: «Иван говорит: Привет!», «Алекс отвечает: Да!», «Иван подходит к Алексу».",
                 left + 20, top + 52, 0xB8D9FF);
         graphics.drawString(font, "До 10 000 действий • до 24 часов • до 100 000 символов.",
                 left + 20, top + 310, 0xAAAAAA);
-        graphics.drawString(font, "Личный сценарий сохраняется у NPC; групповые команды действуют на NPC рядом.",
+        graphics.drawString(font, "Имена должны совпадать с именами NPC. Общий сценарий запускай кнопкой «Запустить группе».",
                 left + 20, top + 326, 0xA0D8A0);
         graphics.drawString(font, "Для действия «На метку» сначала сохрани точку актёра в режиссёрском пульте.",
                 left + 20, top + 342, 0xB8D9FF);

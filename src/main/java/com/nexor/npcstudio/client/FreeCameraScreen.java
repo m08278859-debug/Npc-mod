@@ -48,6 +48,8 @@ public final class FreeCameraScreen extends Screen {
     private boolean pathPlaying;
     private int pathSegment;
     private int pathTick;
+    private int transitionAlpha;
+    private int transitionTarget;
     private List<CameraBookmark> pathPoints = List.of();
     private String status = "Точки кадров загружаются из данных NPC.";
 
@@ -122,6 +124,26 @@ public final class FreeCameraScreen extends Screen {
             slotButtons.add(button);
             addRenderableWidget(button);
         }
+
+        String[] shotLabels = {"Крупный", "Средний", "Общий", "Из-за плеча", "Сверху"};
+        int shotWidth = 84;
+        int shotGap = 6;
+        int shotTotal = shotLabels.length * shotWidth + (shotLabels.length - 1) * shotGap;
+        int shotLeft = (width - shotTotal) / 2;
+        for (int i = 0; i < shotLabels.length; i++) {
+            final int shot = i;
+            addRenderableWidget(Button.builder(Component.literal(shotLabels[i]), b -> applyShotPreset(shot))
+                    .bounds(shotLeft + i * (shotWidth + shotGap), height - 106, shotWidth, 20).build());
+        }
+
+        int transitionWidth = 148;
+        int transitionGap = 8;
+        int transitionLeft = (width - (transitionWidth * 2 + transitionGap)) / 2;
+        addRenderableWidget(Button.builder(Component.literal("Затемнение"), b -> fadeToBlack())
+                .bounds(transitionLeft, height - 80, transitionWidth, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("Появление"), b -> fadeFromBlack())
+                .bounds(transitionLeft + transitionWidth + transitionGap, height - 80,
+                        transitionWidth, 20).build());
 
         int controlsWidth = 110 + 70 + 84 + 26 + 26 + 106 + 20;
         int x = (width - controlsWidth) / 2;
@@ -343,6 +365,59 @@ public final class FreeCameraScreen extends Screen {
         return delta;
     }
 
+    private void applyShotPreset(int preset) {
+        stopPath();
+        float yawRadians = (float) Math.toRadians(npc.getYRot());
+        Vec3 forward = new Vec3(-Math.sin(yawRadians), 0.0D, Math.cos(yawRadians));
+        Vec3 right = new Vec3(Math.cos(yawRadians), 0.0D, Math.sin(yawRadians));
+        Vec3 focus = npc.position().add(0.0D, 1.35D, 0.0D);
+        Vec3 destination;
+        switch (preset) {
+            case 0 -> destination = focus.add(forward.scale(2.4D)).add(0.0D, 0.10D, 0.0D);
+            case 1 -> destination = focus.add(forward.scale(4.5D)).add(0.0D, 0.25D, 0.0D);
+            case 2 -> destination = focus.add(forward.scale(9.0D)).add(0.0D, 0.75D, 0.0D);
+            case 3 -> destination = focus.add(forward.scale(3.4D)).add(right.scale(1.05D))
+                    .add(0.0D, 0.18D, 0.0D);
+            default -> destination = npc.position().add(0.0D, 8.0D, 0.0D);
+        }
+        boolean reached = moveCameraSafely(destination);
+        if (preset == 4) {
+            camera.setYRot(npc.getYRot());
+            camera.setXRot(86.0F);
+        } else {
+            pointCameraAt(focus);
+        }
+        camera.yRotO = camera.getYRot();
+        camera.xRotO = camera.getXRot();
+        status = reached ? "Кадр установлен: " + switch (preset) {
+            case 0 -> "крупный план";
+            case 1 -> "средний план";
+            case 2 -> "общий план";
+            case 3 -> "из-за плеча";
+            default -> "верхний ракурс";
+        } : "Ракурс установлен частично: проверь препятствия.";
+    }
+
+    private void pointCameraAt(Vec3 target) {
+        Vec3 delta = target.subtract(camera.position());
+        double horizontal = Math.sqrt(delta.x * delta.x + delta.z * delta.z);
+        float yaw = (float) Math.toDegrees(Math.atan2(-delta.x, delta.z));
+        float pitch = (float) -Math.toDegrees(Math.atan2(delta.y, Math.max(0.0001D, horizontal)));
+        camera.setYRot(yaw);
+        camera.setXRot(Math.max(-89.0F, Math.min(89.0F, pitch)));
+    }
+
+    private void fadeToBlack() {
+        transitionTarget = 255;
+        status = "Переход: затемнение.";
+    }
+
+    private void fadeFromBlack() {
+        transitionAlpha = 255;
+        transitionTarget = 0;
+        status = "Переход: появление.";
+    }
+
     private void recallBookmark(int slot) {
         if (slot < 0 || slot >= bookmarks.length || bookmarks[slot] == null) return;
         CameraBookmark bookmark = bookmarks[slot];
@@ -357,6 +432,11 @@ public final class FreeCameraScreen extends Screen {
     @Override
     public void tick() {
         super.tick();
+        if (transitionAlpha < transitionTarget) {
+            transitionAlpha = Math.min(transitionTarget, transitionAlpha + 13);
+        } else if (transitionAlpha > transitionTarget) {
+            transitionAlpha = Math.max(transitionTarget, transitionAlpha - 13);
+        }
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.level == null || minecraft.player == null || camera.isRemoved()) {
             onClose();
@@ -473,8 +553,10 @@ public final class FreeCameraScreen extends Screen {
                 16, 68, 0xFFFFFF);
         graphics.drawString(font, String.format(java.util.Locale.ROOT, "Скорость: %.2f блок/тик", speed),
                 16, 82, 0xFFFFFF);
-        graphics.fill(8, height - 62, width - 8, height - 4, 0x99000000);
-        graphics.drawString(font, status, 16, height - 69, 0xE0E0E0);
+        graphics.drawString(font, status, 16, 96, 0xE0E0E0);
+        if (transitionAlpha > 0) {
+            graphics.fill(0, 0, width, height, transitionAlpha << 24);
+        }
         super.render(graphics, mouseX, mouseY, partialTick);
     }
 
