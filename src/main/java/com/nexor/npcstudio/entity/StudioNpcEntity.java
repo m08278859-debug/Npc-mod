@@ -737,7 +737,7 @@ public class StudioNpcEntity extends PathfinderMob {
             return;
         }
         if (action.startsWith("actor_conversation:")) {
-            String[] parts = action.substring("actor_conversation:".length()).split("\\\\|", 3);
+            String[] parts = action.substring("actor_conversation:".length()).split("\\|", 3);
             if (parts.length == 3 && isThisActorNamed(parts[0])) {
                 try {
                     int duration = Integer.parseInt(parts[2]);
@@ -918,7 +918,7 @@ public class StudioNpcEntity extends PathfinderMob {
 
             int actionDurationTicks = -1;
             if (action.startsWith("actor_conversation:")) {
-                String[] partsForDuration = action.substring("actor_conversation:".length()).split("\\\\|", 3);
+                String[] partsForDuration = action.substring("actor_conversation:".length()).split("\\|", 3);
                 if (partsForDuration.length != 3) return null;
                 try {
                     actionDurationTicks = Integer.parseInt(partsForDuration[2]);
