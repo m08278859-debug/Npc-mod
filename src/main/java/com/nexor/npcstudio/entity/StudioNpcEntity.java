@@ -1140,7 +1140,11 @@ public class StudioNpcEntity extends PathfinderMob {
                     || nestedAction.equals("hold") || nestedAction.equals("release")
                     || nestedAction.equals("jump") || nestedAction.equals("clap")
                     || nestedAction.equals("mark_position") || nestedAction.equals("return_to_mark"))) {
-                return "actor_action:" + actorName + "|" + nestedAction
+                String normalizedActor = actorName.toLowerCase(Locale.ROOT);
+                boolean genericActor = Set.of("актёр", "актер", "персонаж", "npc", "нпс",
+                        "он", "она", "все", "всё", "все актёры", "все актеры",
+                        "все персонажи", "группа").contains(normalizedActor);
+                return genericActor ? nestedAction : "actor_action:" + actorName + "|" + nestedAction
                         + (actorActionDuration > 0 ? "|" + actorActionDuration : "");
             }
         }
