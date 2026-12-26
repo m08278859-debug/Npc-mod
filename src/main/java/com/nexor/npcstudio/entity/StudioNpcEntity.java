@@ -1046,20 +1046,23 @@ public class StudioNpcEntity extends PathfinderMob {
             if (actionDurationTicks > 0) {
                 long resetTick = (long) tick + actionDurationTicks;
                 if (resetTick > 1728000L) return null;
-                String resetAction = action.equals("hold") ? "release" : "pose_idle";
-                if (action.startsWith("actor_action:")) {
-                    int actorSeparator = action.indexOf('|', "actor_action:".length());
-                    if (actorSeparator > "actor_action:".length()) {
-                        String actorName = action.substring("actor_action:".length(), actorSeparator);
-                        String nestedAction = action.substring(actorSeparator + 1);
-                        if (nestedAction.indexOf('|') >= 0) {
-                            nestedAction = nestedAction.substring(0, nestedAction.indexOf('|'));
+                // Conversations manage both participants and their end poses themselves.
+                if (!action.startsWith("actor_conversation:") && !action.startsWith("conversation:")) {
+                    String resetAction = action.equals("hold") ? "release" : "pose_idle";
+                    if (action.startsWith("actor_action:")) {
+                        int actorSeparator = action.indexOf('|', "actor_action:".length());
+                        if (actorSeparator > "actor_action:".length()) {
+                            String actorName = action.substring("actor_action:".length(), actorSeparator);
+                            String nestedAction = action.substring(actorSeparator + 1);
+                            if (nestedAction.indexOf('|') >= 0) {
+                                nestedAction = nestedAction.substring(0, nestedAction.indexOf('|'));
+                            }
+                            resetAction = "actor_action:" + actorName + "|"
+                                    + (nestedAction.equals("hold") ? "release" : "pose_idle");
                         }
-                        resetAction = "actor_action:" + actorName + "|"
-                                + (nestedAction.equals("hold") ? "release" : "pose_idle");
                     }
+                    cues.add(new TimelineCue((int) resetTick, resetAction));
                 }
-                cues.add(new TimelineCue((int) resetTick, resetAction));
             }
             nextAutomaticTick = Math.max(nextAutomaticTick,
                     tick + Math.max(actionDurationTicks, 0));
