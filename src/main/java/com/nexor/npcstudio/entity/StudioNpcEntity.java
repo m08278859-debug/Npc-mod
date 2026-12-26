@@ -736,6 +736,13 @@ public class StudioNpcEntity extends PathfinderMob {
             }
             return;
         }
+        if (action.startsWith("actor_action:")) {
+            String[] parts = action.substring("actor_action:".length()).split("\\|", 3);
+            if (parts.length >= 2 && isThisActorNamed(parts[0])) {
+                applySceneTimelineCue(parts[1]);
+            }
+            return;
+        }
         if (action.startsWith("actor_conversation:")) {
             String[] parts = action.substring("actor_conversation:".length()).split("\\|", 3);
             if (parts.length == 3 && isThisActorNamed(parts[0])) {
@@ -869,10 +876,75 @@ public class StudioNpcEntity extends PathfinderMob {
         }
     }
 
+    /** Splits scene actions without breaking punctuation inside quoted dialogue. */
+    private static String[] splitSceneTimelineEntries(String script) {
+        List<String> entries = new ArrayList<>();
+        StringBuilder current = new StringBuilder();
+        char quoteEnd = 0;
+        for (int i = 0; i < script.length(); i++) {
+            char ch = script.charAt(i);
+            if (quoteEnd != 0) {
+                current.append(ch);
+                if (ch == quoteEnd) quoteEnd = 0;
+                continue;
+            }
+
+            if (ch == '«') {
+                quoteEnd = '»';
+                current.append(ch);
+                continue;
+            }
+            if (ch == '“') {
+                quoteEnd = '”';
+                current.append(ch);
+                continue;
+            }
+            if (ch == '"') {
+                quoteEnd = '"';
+                current.append(ch);
+                continue;
+            }
+
+            if (ch == '\n' || ch == '\r' || ch == ';') {
+                if (!current.toString().isBlank()) entries.add(current.toString().trim());
+                current.setLength(0);
+                if (ch == '\r' && i + 1 < script.length() && script.charAt(i + 1) == '\n') i++;
+                continue;
+            }
+
+            if (ch == ',') {
+                String tail = script.substring(i + 1).stripLeading().toLowerCase(Locale.ROOT);
+                if (tail.startsWith("через ") || tail.startsWith("затем ")
+                        || tail.startsWith("потом ") || tail.startsWith("после этого ")
+                        || tail.startsWith("далее ")) {
+                    if (!current.toString().isBlank()) entries.add(current.toString().trim());
+                    current.setLength(0);
+                    continue;
+                }
+            }
+
+            if (ch == '.' && (current.toString().toLowerCase(Locale.ROOT).endsWith("сек")
+                    || current.toString().toLowerCase(Locale.ROOT).endsWith("мин")
+                    || current.toString().toLowerCase(Locale.ROOT).endsWith("ч"))) {
+                current.append(ch);
+                continue;
+            }
+
+            if (ch == '.' || ch == '!' || ch == '?') {
+                if (!current.toString().isBlank()) entries.add(current.toString().trim());
+                current.setLength(0);
+                continue;
+            }
+            current.append(ch);
+        }
+        if (!current.toString().isBlank()) entries.add(current.toString().trim());
+        return entries.toArray(String[]::new);
+    }
+
     private static List<TimelineCue> parseSceneTimeline(String script) {
         if (script == null || script.isBlank()) return List.of();
         String cleaned = clean(script, 100000, "");
-        String[] parts = TIMELINE_SPLIT.split(cleaned);
+        String[] parts = splitSceneTimelineEntries(cleaned);
         if (parts.length > 10000) return null;
 
         List<TimelineCue> cues = new ArrayList<>();
@@ -917,6 +989,17 @@ public class StudioNpcEntity extends PathfinderMob {
             if (action == null) return null;
 
             int actionDurationTicks = -1;
+            if (action.startsWith("actor_action:")) {
+                String[] partsForDuration = action.substring("actor_action:".length()).split("\\|", 3);
+                if (partsForDuration.length == 3) {
+                    try {
+                        actionDurationTicks = Integer.parseInt(partsForDuration[2]);
+                    } catch (NumberFormatException exception) {
+                        return null;
+                    }
+                    if (actionDurationTicks < 1 || actionDurationTicks > 1728000) return null;
+                }
+            }
             if (action.startsWith("actor_conversation:")) {
                 String[] partsForDuration = action.substring("actor_conversation:".length()).split("\\|", 3);
                 if (partsForDuration.length != 3) return null;
@@ -951,7 +1034,20 @@ public class StudioNpcEntity extends PathfinderMob {
             if (actionDurationTicks > 0) {
                 long resetTick = (long) tick + actionDurationTicks;
                 if (resetTick > 1728000L) return null;
-                cues.add(new TimelineCue((int) resetTick, action.equals("hold") ? "release" : "pose_idle"));
+                String resetAction = action.equals("hold") ? "release" : "pose_idle";
+                if (action.startsWith("actor_action:")) {
+                    int actorSeparator = action.indexOf('|', "actor_action:".length());
+                    if (actorSeparator > "actor_action:".length()) {
+                        String actorName = action.substring("actor_action:".length(), actorSeparator);
+                        String nestedAction = action.substring(actorSeparator + 1);
+                        if (nestedAction.indexOf('|') >= 0) {
+                            nestedAction = nestedAction.substring(0, nestedAction.indexOf('|'));
+                        }
+                        resetAction = "actor_action:" + actorName + "|"
+                                + (nestedAction.equals("hold") ? "release" : "pose_idle");
+                    }
+                }
+                cues.add(new TimelineCue((int) resetTick, resetAction));
             }
             nextAutomaticTick = Math.max(nextAutomaticTick,
                     tick + Math.max(actionDurationTicks, 0));
@@ -1025,6 +1121,28 @@ public class StudioNpcEntity extends PathfinderMob {
         Matcher namedLook = TIMELINE_NAMED_LOOK.matcher(source.trim());
         if (namedLook.matches()) {
             return "actor_look:" + namedLook.group(1).trim() + "|" + namedLook.group(2).trim();
+        }
+
+        Matcher namedAction = Pattern.compile("(?iu)^(.+?)\\s+(.+)$").matcher(source.trim());
+        if (namedAction.matches()) {
+            String actorName = namedAction.group(1).trim();
+            String actorActionText = namedAction.group(2).trim();
+            int actorActionDuration = -1;
+            Matcher duration = TIMELINE_DURATION.matcher(actorActionText);
+            if (duration.find()) {
+                actorActionDuration = parseDurationTicks(duration.group(1), duration.group(2));
+                if (actorActionDuration > 0) {
+                    actorActionText = actorActionText.substring(0, duration.start()).trim();
+                }
+            }
+            String nestedAction = detectTimelineAction(actorActionText);
+            if (nestedAction != null && (nestedAction.startsWith("pose_")
+                    || nestedAction.equals("hold") || nestedAction.equals("release")
+                    || nestedAction.equals("jump") || nestedAction.equals("clap")
+                    || nestedAction.equals("mark_position") || nestedAction.equals("return_to_mark"))) {
+                return "actor_action:" + actorName + "|" + nestedAction
+                        + (actorActionDuration > 0 ? "|" + actorActionDuration : "");
+            }
         }
 
         Matcher conversation = TIMELINE_CONVERSATION.matcher(source.trim());
