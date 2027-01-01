@@ -72,7 +72,7 @@ public class NpcEditorScreen extends Screen {
         roleBox = field(left + 112, top + 99, 245, npc.getRole(), 32);
         taskBox = field(left + 112, top + 131, 392, npc.getTask(), 512);
         dialogueBox = field(left + 112, top + 163, 392, npc.getDialogue(), 1024);
-        tradesBox = field(left + 112, top + 195, 392, npc.getTradesText(), 2048);
+        tradesBox = field(left + 112, top + 195, 392, npc.getTradesText(), 8192);
         scheduleBox = field(left + 112, top + 83, 392, npc.getSchedule(), 128);
         scenarioBox = field(left + 112, top + 115, 392, npc.getScenario(), 2048);
         textureBox = field(left + 112, top + 72, 392, npc.getTexturePath(), 256);
@@ -230,8 +230,8 @@ public class NpcEditorScreen extends Screen {
             graphics.drawString(font, "Роль", left + 14, top + 104, 0xFFFFFF);
             graphics.drawString(font, "Поведение / задача", left + 14, top + 136, 0xFFFFFF);
             graphics.drawString(font, "Диалоги", left + 14, top + 168, 0xFFFFFF);
-            graphics.drawString(font, "Торговля", left + 14, top + 200, 0xFFFFFF);
-            graphics.drawString(font, "Персонаж настраивается здесь; длинные сцены — во вкладке «Сцена».",
+            graphics.drawString(font, "Торговля (до 30 строк, формат: minecraft:iron_ingot*5 > minecraft:diamond*1;)", left + 14, top + 200, 0xFFFFFF);
+            graphics.drawString(font, "Сделки разделяй точкой с запятой или новой строкой.",
                     left + 14, top + 238, 0xAFCBE5);
         } else if (tab == Tab.APPEARANCE) {
             graphics.drawString(font, "Скин / текстура", left + 14, top + 77, 0xFFFFFF);
