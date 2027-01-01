@@ -110,7 +110,18 @@ public class StudioNpcRenderer extends MobRenderer<StudioNpcEntity, StudioNpcRen
             }
 
             boolean defaultModelVisible = entity.getVanillaAppearance().isBlank();
-            root().getAllParts().forEach(part -> part.visible = defaultModelVisible);
+            head.visible = defaultModelVisible;
+            hat.visible = defaultModelVisible;
+            body.visible = defaultModelVisible;
+            rightArm.visible = defaultModelVisible;
+            leftArm.visible = defaultModelVisible;
+            rightLeg.visible = defaultModelVisible;
+            leftLeg.visible = defaultModelVisible;
+            jacket.visible = defaultModelVisible;
+            rightSleeve.visible = defaultModelVisible;
+            leftSleeve.visible = defaultModelVisible;
+            rightPants.visible = defaultModelVisible;
+            leftPants.visible = defaultModelVisible;
         }
     }
 
