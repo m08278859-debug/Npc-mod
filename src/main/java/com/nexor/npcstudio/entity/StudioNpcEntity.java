@@ -77,6 +77,8 @@ public class StudioNpcEntity extends PathfinderMob {
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> TRADE_PREVIEW =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<String> TRADE_EDITOR_DATA =
+            SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> STAGE_POSE =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Boolean> STAGE_LOCKED =
@@ -203,6 +205,7 @@ public class StudioNpcEntity extends PathfinderMob {
         entityData.define(DIALOGUE, "");
         entityData.define(TRADES, "");
         entityData.define(TRADE_PREVIEW, "");
+        entityData.define(TRADE_EDITOR_DATA, "");
         entityData.define(STAGE_POSE, "idle");
         entityData.define(STAGE_LOCKED, false);
         entityData.define(SCENE_TIMELINE, "");
@@ -257,7 +260,17 @@ public class StudioNpcEntity extends PathfinderMob {
         setTexturePath(texture);
         setRole(role);
         entityData.set(DIALOGUE, clean(dialogue, 1024, ""));
-        entityData.set(TRADES, clean(trades, 8192, ""));
+        String safeTrades = clean(trades, 16384, "");
+        entityData.set(TRADES, safeTrades);
+        tradeContainer.clearContent();
+        List<NpcTradeOffer> parsedOffers = NpcTradeOffer.parseAll(safeTrades);
+        for (int i = 0; i < Math.min(30, parsedOffers.size()); i++) {
+            NpcTradeOffer offer = parsedOffers.get(i);
+            tradeContainer.setItem(i * 3, offer.paymentOne().copy());
+            tradeContainer.setItem(i * 3 + 1, offer.paymentTwo().copy());
+            tradeContainer.setItem(i * 3 + 2, offer.result().copy());
+        }
+        syncTradePreview();
     }
 
     public void setProfile(String name, String task, String schedule, String scenario, String texture) {
@@ -354,6 +367,7 @@ public class StudioNpcEntity extends PathfinderMob {
 
     public String getDialogue() { return entityData.get(DIALOGUE); }
     public String getTradesText() { return entityData.get(TRADES); }
+    public String getTradeEditorData() { return entityData.get(TRADE_EDITOR_DATA); }
     public SimpleContainer getTradeContainer() { return tradeContainer; }
 
     public String getStagePose() { return entityData.get(STAGE_POSE); }
@@ -1234,6 +1248,15 @@ public class StudioNpcEntity extends PathfinderMob {
 
     private void syncTradePreview() {
         List<String> labels = new ArrayList<>();
+        StringBuilder editorData = new StringBuilder();
+        for (int slot = 0; slot < 90; slot++) {
+            if (slot > 0) editorData.append(';');
+            ItemStack stack = tradeContainer.getItem(slot);
+            if (!stack.isEmpty()) {
+                ResourceLocation itemId = BuiltInRegistries.ITEM.getKey(stack.getItem());
+                editorData.append(itemId).append('*').append(stack.getCount());
+            }
+        }
         for (int row = 0; row < 30; row++) {
             ItemStack first = tradeContainer.getItem(row * 3);
             ItemStack second = tradeContainer.getItem(row * 3 + 1);
@@ -1243,6 +1266,7 @@ public class StudioNpcEntity extends PathfinderMob {
             }
         }
         entityData.set(TRADE_PREVIEW, String.join("\n", labels));
+        entityData.set(TRADE_EDITOR_DATA, editorData.toString());
     }
 
     public List<String> getTradeOfferLabels() {
@@ -1255,7 +1279,7 @@ public class StudioNpcEntity extends PathfinderMob {
 
     public List<NpcTradeOffer> getTradeOffers() {
         List<NpcTradeOffer> offers = new ArrayList<>();
-        for (int row = 0; row < 3; row++) {
+        for (int row = 0; row < 30; row++) {
             ItemStack first = tradeContainer.getItem(row * 3);
             ItemStack second = tradeContainer.getItem(row * 3 + 1);
             ItemStack result = tradeContainer.getItem(row * 3 + 2);
@@ -1393,6 +1417,7 @@ public class StudioNpcEntity extends PathfinderMob {
             String key = "NexorTradeSlot" + i;
             tradeContainer.setItem(i, tag.contains(key) ? ItemStack.of(tag.getCompound(key)) : ItemStack.EMPTY);
         }
+        syncTradePreview();
     }
 
     private static final class AttackHostilesGoal extends Goal {
