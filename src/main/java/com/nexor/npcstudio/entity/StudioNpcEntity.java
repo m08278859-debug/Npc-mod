@@ -129,8 +129,8 @@ public class StudioNpcEntity extends PathfinderMob {
             "(?<=[.!?])\\s+|[;\\n]+|,\\s*(?=через\\s|затем\\b|потом\\b|после этого\\b|далее\\b)",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
-    // Three offers, each represented by two payment slots and one result slot.
-    private final SimpleContainer tradeContainer = new SimpleContainer(9) {
+    // Up to 30 offers, each represented by two payment slots and one result slot.
+    private final SimpleContainer tradeContainer = new SimpleContainer(90) {
         @Override
         public void setChanged() {
             super.setChanged();
@@ -257,7 +257,7 @@ public class StudioNpcEntity extends PathfinderMob {
         setTexturePath(texture);
         setRole(role);
         entityData.set(DIALOGUE, clean(dialogue, 1024, ""));
-        entityData.set(TRADES, clean(trades, 2048, ""));
+        entityData.set(TRADES, clean(trades, 8192, ""));
     }
 
     public void setProfile(String name, String task, String schedule, String scenario, String texture) {
@@ -1234,7 +1234,7 @@ public class StudioNpcEntity extends PathfinderMob {
 
     private void syncTradePreview() {
         List<String> labels = new ArrayList<>();
-        for (int row = 0; row < 3; row++) {
+        for (int row = 0; row < 30; row++) {
             ItemStack first = tradeContainer.getItem(row * 3);
             ItemStack second = tradeContainer.getItem(row * 3 + 1);
             ItemStack result = tradeContainer.getItem(row * 3 + 2);
