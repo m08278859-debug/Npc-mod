@@ -2,7 +2,6 @@ package com.nexor.npcstudio.client;
 
 import com.nexor.npcstudio.entity.StudioNpcEntity;
 import com.nexor.npcstudio.role.CharacterRole;
-import com.nexor.npcstudio.client.ModIntegrationScreen;
 import com.nexor.npcstudio.network.NetworkHandler;
 import com.nexor.npcstudio.network.SaveNpcDataPacket;
 import net.minecraft.client.Minecraft;
@@ -16,79 +15,171 @@ import net.minecraft.resources.ResourceLocation;
 import java.util.Comparator;
 import java.util.List;
 
+/** Compact, tabbed actor editor. All existing fields stay available without an oversized window. */
 public class NpcEditorScreen extends Screen {
+    private enum Tab {
+        BASIC("Основное"), APPEARANCE("Внешность"), SCENE("Сцена");
+        private final String label;
+        Tab(String label) { this.label = label; }
+    }
+
+    private static final int PANEL_WIDTH = 520;
+    private static final int PANEL_HEIGHT = 330;
+    private static final String STEVE_SKIN = "minecraft:textures/entity/player/wide/steve.png";
+
     private final StudioNpcEntity npc;
-    private EditBox nameBox, roleBox, taskBox, dialogueBox, tradesBox;
-    private EditBox scheduleBox, scenarioBox, textureBox;
+    private Tab tab = Tab.BASIC;
+    private EditBox nameBox;
+    private EditBox roleBox;
+    private EditBox taskBox;
+    private EditBox dialogueBox;
+    private EditBox tradesBox;
+    private EditBox scheduleBox;
+    private EditBox scenarioBox;
+    private EditBox textureBox;
     private Button roleTypeButton;
-    private String libraryStatus = "Texture library not scanned";
+    private Button basicTabButton;
+    private Button appearanceTabButton;
+    private Button sceneTabButton;
+    private Button scanButton;
+    private Button nextTextureButton;
+    private Button modelLibraryButton;
+    private Button steveButton;
+    private Button vanillaButton;
+    private Button modsButton;
+    private Button timelineButton;
+    private String libraryStatus = "Каталог пока не сканировался";
     private List<ResourceLocation> entityTextures = List.of();
     private int textureIndex;
     private String vanillaAppearance;
 
     private NpcEditorScreen(StudioNpcEntity npc) {
-        super(Component.literal("NEXOR NPC STUDIO — CHARACTER EDITOR"));
+        super(Component.literal("NEXOR NPC STUDIO — РЕДАКТОР ПЕРСОНАЖА"));
         this.npc = npc;
+        this.vanillaAppearance = npc.getVanillaAppearance();
     }
 
-    public static void open(StudioNpcEntity npc) { Minecraft.getInstance().setScreen(new NpcEditorScreen(npc)); }
+    public static void open(StudioNpcEntity npc) {
+        Minecraft.getInstance().setScreen(new NpcEditorScreen(npc));
+    }
 
     @Override
     protected void init() {
-        int left = (width - 560) / 2;
-        int top = (height - 390) / 2;
-        nameBox = field(left, top, 34, npc.getDisplayNameText(), 48);
-        roleBox = new EditBox(font, left + 130, top + 55, 250, 20, Component.literal("Тип персонажа"));
-        roleBox.setMaxLength(32);
-        roleBox.setValue(npc.getRole());
-        addRenderableWidget(roleBox);
-        roleTypeButton = Button.builder(roleTypeMessage(), b -> {
-            roleBox.setValue(CharacterRole.nextKey(roleBox.getValue()));
-            b.setMessage(roleTypeMessage());
-        }).bounds(left + 390, top + 55, 140, 20).build();
-        addRenderableWidget(roleTypeButton);
-        taskBox = field(left, top, 86, npc.getTask(), 512);
-        dialogueBox = field(left, top, 112, npc.getDialogue(), 1024);
-        tradesBox = field(left, top, 138, npc.getTradesText(), 2048);
-        scheduleBox = field(left, top, 164, npc.getSchedule(), 128);
-        scenarioBox = field(left, top, 190, npc.getScenario(), 2048);
-        textureBox = field(left, top, 216, npc.getTexturePath(), 256);
-        vanillaAppearance = npc.getVanillaAppearance();
+        int left = (width - PANEL_WIDTH) / 2;
+        int top = (height - PANEL_HEIGHT) / 2;
 
-        addRenderableWidget(Button.builder(Component.literal("Сканировать"), b -> scanTextures())
-                .bounds(left + 10, top + 246, 120, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Следующая"), b -> nextTexture())
-                .bounds(left + 140, top + 246, 120, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Ванильный моб"), b ->
+        nameBox = field(left + 112, top + 67, 392, npc.getDisplayNameText(), 48);
+        roleBox = field(left + 112, top + 99, 245, npc.getRole(), 32);
+        taskBox = field(left + 112, top + 131, 392, npc.getTask(), 512);
+        dialogueBox = field(left + 112, top + 163, 392, npc.getDialogue(), 1024);
+        tradesBox = field(left + 112, top + 195, 392, npc.getTradesText(), 2048);
+        scheduleBox = field(left + 112, top + 83, 392, npc.getSchedule(), 128);
+        scenarioBox = field(left + 112, top + 115, 392, npc.getScenario(), 2048);
+        textureBox = field(left + 112, top + 72, 392, npc.getTexturePath(), 256);
+
+        basicTabButton = tabButton(left + 12, top + 34, Tab.BASIC);
+        appearanceTabButton = tabButton(left + 174, top + 34, Tab.APPEARANCE);
+        sceneTabButton = tabButton(left + 336, top + 34, Tab.SCENE);
+
+        roleTypeButton = Button.builder(roleTypeMessage(), button -> {
+            roleBox.setValue(CharacterRole.nextKey(roleBox.getValue()));
+            button.setMessage(roleTypeMessage());
+        }).bounds(left + 365, top + 99, 139, 20).build();
+        addRenderableWidget(roleTypeButton);
+
+        scanButton = Button.builder(Component.literal("Найти текстуры"), button -> scanTextures())
+                .bounds(left + 12, top + 105, 150, 22).build();
+        addRenderableWidget(scanButton);
+        nextTextureButton = Button.builder(Component.literal("Следующая"), button -> nextTexture())
+                .bounds(left + 170, top + 105, 110, 22).build();
+        addRenderableWidget(nextTextureButton);
+        modelLibraryButton = Button.builder(Component.literal("Предметы и 3D-модели"), button ->
+                        ModelTextureLibraryScreen.open(this))
+                .bounds(left + 12, top + 141, 238, 24).build();
+        addRenderableWidget(modelLibraryButton);
+        steveButton = Button.builder(Component.literal("Скин Стива"), button -> {
+            vanillaAppearance = "";
+            textureBox.setValue(STEVE_SKIN);
+            libraryStatus = "Стандартный Стив выбран";
+        }).bounds(left + 260, top + 141, 110, 24).build();
+        addRenderableWidget(steveButton);
+        vanillaButton = Button.builder(Component.literal("Модель моба"), button ->
                         VanillaMobPickerScreen.open(this, vanillaAppearance, selected -> {
                             vanillaAppearance = selected;
                             libraryStatus = selected.isBlank()
-                                    ? "Обычная модель NPC"
-                                    : "Ванильный облик выбран: " + selected;
+                                    ? "Модель игрока — Стив"
+                                    : "Выбран облик: " + selected;
                         }))
-                .bounds(left + 270, top + 246, 120, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Подключить моды"), b ->
+                .bounds(left + 380, top + 141, 124, 24).build();
+        addRenderableWidget(vanillaButton);
+        modsButton = Button.builder(Component.literal("Подключить моды"), button ->
                         ModIntegrationScreen.open(npc, this))
-                .bounds(left + 400, top + 246, 130, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Сценарий"), b ->
+                .bounds(left + 12, top + 177, 180, 24).build();
+        addRenderableWidget(modsButton);
+
+        timelineButton = Button.builder(Component.literal("Открыть редактор сценария"), button ->
                         SceneTimelineScreen.openFromEditor(npc, this))
-                .bounds(left + 22, top + 278, 125, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Сохранить"), b -> saveNpc())
-                .bounds(left + 165, top + 278, 115, 20).build());
-        addRenderableWidget(Button.builder(Component.literal("Закрыть"), b -> onClose())
-                .bounds(left + 298, top + 278, 105, 20).build());
+                .bounds(left + 12, top + 159, 230, 24).build();
+        addRenderableWidget(timelineButton);
+
+        addRenderableWidget(Button.builder(Component.literal("Сохранить"), button -> saveNpc())
+                .bounds(left + 286, top + 282, 105, 24).build());
+        addRenderableWidget(Button.builder(Component.literal("Закрыть"), button -> onClose())
+                .bounds(left + 402, top + 282, 105, 24).build());
+
+        updateTabVisibility();
     }
 
-    private Component roleTypeMessage() {
-        return Component.literal("Тип: " + CharacterRole.labelOf(roleBox == null ? npc.getRole() : roleBox.getValue()) + " →");
+    private Button tabButton(int x, int y, Tab value) {
+        Button button = Button.builder(Component.literal(value.label), ignored -> {
+            tab = value;
+            updateTabVisibility();
+        }).bounds(x, y, 150, 22).build();
+        addRenderableWidget(button);
+        return button;
     }
 
-    private EditBox field(int left, int top, int row, String value, int maxLength) {
-        EditBox box = new EditBox(font, left + 130, top + row - 5, 400, 20, Component.empty());
+    private EditBox field(int x, int y, int fieldWidth, String value, int maxLength) {
+        EditBox box = new EditBox(font, x, y, fieldWidth, 20, Component.empty());
         box.setMaxLength(maxLength);
         box.setValue(value == null ? "" : value);
         addRenderableWidget(box);
         return box;
+    }
+
+    private void updateTabVisibility() {
+        if (basicTabButton == null) return;
+        basicTabButton.setMessage(Component.literal(tab == Tab.BASIC ? "● Основное" : "Основное"));
+        appearanceTabButton.setMessage(Component.literal(tab == Tab.APPEARANCE ? "● Внешность" : "Внешность"));
+        sceneTabButton.setMessage(Component.literal(tab == Tab.SCENE ? "● Сцена" : "Сцена"));
+
+        setVisible(nameBox, tab == Tab.BASIC);
+        setVisible(roleBox, tab == Tab.BASIC);
+        setVisible(taskBox, tab == Tab.BASIC);
+        setVisible(dialogueBox, tab == Tab.BASIC);
+        setVisible(tradesBox, tab == Tab.BASIC);
+        setVisible(roleTypeButton, tab == Tab.BASIC);
+
+        setVisible(textureBox, tab == Tab.APPEARANCE);
+        setVisible(scanButton, tab == Tab.APPEARANCE);
+        setVisible(nextTextureButton, tab == Tab.APPEARANCE);
+        setVisible(modelLibraryButton, tab == Tab.APPEARANCE);
+        setVisible(steveButton, tab == Tab.APPEARANCE);
+        setVisible(vanillaButton, tab == Tab.APPEARANCE);
+        setVisible(modsButton, tab == Tab.APPEARANCE);
+
+        setVisible(scheduleBox, tab == Tab.SCENE);
+        setVisible(scenarioBox, tab == Tab.SCENE);
+        setVisible(timelineButton, tab == Tab.SCENE);
+    }
+
+    private static void setVisible(net.minecraft.client.gui.components.AbstractWidget widget, boolean visible) {
+        widget.visible = visible;
+        widget.active = visible;
+    }
+
+    private Component roleTypeMessage() {
+        return Component.literal("Тип: " + CharacterRole.labelOf(roleBox == null ? npc.getRole() : roleBox.getValue()) + " →");
     }
 
     private void scanTextures() {
@@ -101,7 +192,7 @@ public class NpcEditorScreen extends Screen {
                 .filter(id -> connectedMods.isEmpty() || connectedMods.contains(id.getNamespace()))
                 .toList();
         libraryStatus = connectedMods.isEmpty()
-                ? "Текстуры: " + entityTextures.size() + " (все установленные моды)"
+                ? "Текстуры сущностей: " + entityTextures.size() + " (все моды)"
                 : "Текстуры подключённых модов: " + entityTextures.size();
         textureIndex = 0;
     }
@@ -109,12 +200,12 @@ public class NpcEditorScreen extends Screen {
     private void nextTexture() {
         if (entityTextures.isEmpty()) scanTextures();
         if (entityTextures.isEmpty()) {
-            libraryStatus = "No entity textures found in loaded mods/resource packs";
+            libraryStatus = "Текстуры сущностей не найдены";
             return;
         }
         ResourceLocation selected = entityTextures.get(textureIndex++ % entityTextures.size());
         textureBox.setValue(selected.toString());
-        libraryStatus = "Selected: " + selected;
+        libraryStatus = "Выбрана текстура: " + selected;
     }
 
     private void saveNpc() {
@@ -126,30 +217,41 @@ public class NpcEditorScreen extends Screen {
     }
 
     @Override
-    public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        renderBackground(g);
-        int left = (width - 560) / 2;
-        int top = (height - 390) / 2;
-        g.drawCenteredString(font, title, width / 2, top + 10, 0xFFFFFF);
-        g.drawString(font, "Name", left + 12, top + 40, 0xFFFFFF);
-        g.drawString(font, "Role / Тип", left + 12, top + 66, 0xFFFFFF);
-        if (roleTypeButton != null) roleTypeButton.setMessage(roleTypeMessage());
-        g.drawString(font, "Task / behavior", left + 12, top + 92, 0xFFFFFF);
-        g.drawString(font, "Dialogue", left + 12, top + 118, 0xFFFFFF);
-        g.drawString(font, "Legacy text offers (optional)", left + 12, top + 144, 0xFFFFFF);
-        g.drawString(font, "Schedule", left + 12, top + 170, 0xFFFFFF);
-        g.drawString(font, "Scene notes", left + 12, top + 196, 0xFFFFFF);
-        g.drawString(font, "Skin / texture ID", left + 12, top + 222, 0xFFFFFF);
-        super.render(g, mouseX, mouseY, partialTick);
-        g.drawString(font, libraryStatus, left + 12, top + 268, 0xB8D9FF);
-        g.drawString(font, "Внешний вид: " + (vanillaAppearance == null || vanillaAppearance.isBlank()
-                ? "модель NEXOR NPC" : vanillaAppearance), left + 12, top + 302, 0xA8D8FF);
-        g.drawString(font, "Типы: обычный, жертва, злодей, герой, помощники, добрый/злой", left + 12, top + 318, 0xA0D8A0);
-        g.drawString(font, "Также: под прикрытием, предатель, агент, детектив, свидетель и другие", left + 12, top + 332, 0xA0D8A0);
-        g.drawString(font, "Роль не ограничивает сценарий, задачи или реплики персонажа.", left + 12, top + 346, 0xA0D8A0);
-        g.drawString(font, "Ванильный облик меняет модель и стандартную текстуру моба.", left + 12, top + 360, 0xA0D8A0);
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        renderBackground(graphics);
+        int left = (width - PANEL_WIDTH) / 2;
+        int top = (height - PANEL_HEIGHT) / 2;
+        graphics.fill(left, top, left + PANEL_WIDTH, top + PANEL_HEIGHT, 0xE8101722);
+        graphics.fill(left, top, left + PANEL_WIDTH, top + 2, 0xFF56A9E8);
+        graphics.drawCenteredString(font, title, width / 2, top + 10, 0xFFFFFF);
+
+        if (tab == Tab.BASIC) {
+            graphics.drawString(font, "Имя", left + 14, top + 72, 0xFFFFFF);
+            graphics.drawString(font, "Роль", left + 14, top + 104, 0xFFFFFF);
+            graphics.drawString(font, "Поведение / задача", left + 14, top + 136, 0xFFFFFF);
+            graphics.drawString(font, "Диалоги", left + 14, top + 168, 0xFFFFFF);
+            graphics.drawString(font, "Торговля", left + 14, top + 200, 0xFFFFFF);
+            graphics.drawString(font, "Персонаж настраивается здесь; длинные сцены — во вкладке «Сцена».",
+                    left + 14, top + 238, 0xAFCBE5);
+        } else if (tab == Tab.APPEARANCE) {
+            graphics.drawString(font, "Скин / текстура", left + 14, top + 77, 0xFFFFFF);
+            graphics.drawString(font, "Внешний вид: " + (vanillaAppearance == null || vanillaAppearance.isBlank()
+                    ? "игрок — Стив" : vanillaAppearance), left + 14, top + 216, 0xA8D8FF);
+            graphics.drawString(font, libraryStatus, left + 14, top + 253, 0xB8D9FF);
+            graphics.drawString(font, "Предметы открывают отдельный каталог игровых 3D-моделей.",
+                    left + 14, top + 274, 0xAFCBE5);
+        } else {
+            graphics.drawString(font, "Расписание", left + 14, top + 88, 0xFFFFFF);
+            graphics.drawString(font, "Заметки сцены", left + 14, top + 120, 0xFFFFFF);
+            graphics.drawString(font, "В редакторе сценария доступны таймлайн, реплики и действия по имени NPC.",
+                    left + 14, top + 208, 0xAFCBE5);
+        }
+
+        super.render(graphics, mouseX, mouseY, partialTick);
     }
 
     @Override
-    public boolean isPauseScreen() { return false; }
+    public boolean isPauseScreen() {
+        return false;
+    }
 }

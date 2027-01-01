@@ -58,7 +58,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class StudioNpcEntity extends PathfinderMob {
-    private static final String DEFAULT_TEXTURE = "minecraft:textures/entity/villager/villager.png";
+    private static final String DEFAULT_TEXTURE = "minecraft:textures/entity/player/wide/steve.png";
     private static final EntityDataAccessor<String> DISPLAY_NAME =
             SynchedEntityData.defineId(StudioNpcEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<String> TASK =

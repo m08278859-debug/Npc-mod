@@ -3,7 +3,7 @@ package com.nexor.npcstudio.client;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.nexor.npcstudio.entity.StudioNpcEntity;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.model.VillagerModel;
+import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelLayers;
 import net.minecraft.client.model.geom.ModelPart;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -18,9 +18,10 @@ import net.minecraft.world.entity.EntityType;
 import java.util.HashMap;
 import java.util.Map;
 
-public class StudioNpcRenderer extends MobRenderer<StudioNpcEntity, StudioNpcRenderer.CinematicVillagerModel> {
+/** Player-shaped film actor with optional vanilla-mob disguises. */
+public class StudioNpcRenderer extends MobRenderer<StudioNpcEntity, StudioNpcRenderer.CinematicPlayerModel> {
     public StudioNpcRenderer(EntityRendererProvider.Context context) {
-        super(context, new CinematicVillagerModel(context.bakeLayer(ModelLayers.VILLAGER)), 0.5F);
+        super(context, new CinematicPlayerModel(context.bakeLayer(ModelLayers.PLAYER)), 0.5F);
         addLayer(new VanillaMobDisguiseLayer(this));
     }
 
@@ -29,10 +30,10 @@ public class StudioNpcRenderer extends MobRenderer<StudioNpcEntity, StudioNpcRen
         return entity.getTextureLocation();
     }
 
-    /** Small performance poses layered over the normal villager walk/talk animation. */
-    static final class CinematicVillagerModel extends VillagerModel<StudioNpcEntity> {
-        CinematicVillagerModel(ModelPart root) {
-            super(root);
+    /** Steve-shaped body with simple cinematic acting poses layered over Minecraft's player animation. */
+    static final class CinematicPlayerModel extends PlayerModel<StudioNpcEntity> {
+        CinematicPlayerModel(ModelPart root) {
+            super(root, false);
         }
 
         @Override
@@ -40,67 +41,74 @@ public class StudioNpcRenderer extends MobRenderer<StudioNpcEntity, StudioNpcRen
                               float ageInTicks, float netHeadYaw, float headPitch) {
             super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
             String pose = entity.getStagePose();
-            ModelPart head = getHead();
-            ModelPart arms = root().getChild("arms");
             switch (pose) {
                 case "talk" -> {
-                    arms.xRot = -0.18F + (float) Math.sin(ageInTicks * 0.22F) * 0.05F;
+                    rightArm.xRot = -0.22F + (float) Math.sin(ageInTicks * 0.22F) * 0.08F;
+                    leftArm.xRot = -0.18F - (float) Math.sin(ageInTicks * 0.22F) * 0.05F;
                     head.yRot += (float) Math.sin(ageInTicks * 0.12F) * 0.045F;
                 }
                 case "point" -> {
-                    arms.xRot = -0.48F;
-                    arms.yRot = -0.12F;
+                    rightArm.xRot = -0.92F;
+                    rightArm.yRot = -0.16F;
                     head.xRot -= 0.06F;
                 }
                 case "surprised" -> {
-                    arms.xRot = -0.38F;
+                    rightArm.xRot = -0.90F;
+                    leftArm.xRot = -0.90F;
                     head.xRot -= 0.22F;
                 }
                 case "wave" -> {
-                    arms.xRot = -0.78F;
-                    arms.yRot = (float) Math.sin(ageInTicks * 0.35F) * 0.22F;
+                    rightArm.xRot = -1.32F;
+                    rightArm.zRot = -0.12F + (float) Math.sin(ageInTicks * 0.35F) * 0.24F;
                 }
                 case "aim" -> {
-                    arms.xRot = -0.62F;
-                    arms.yRot = 0.0F;
+                    rightArm.xRot = -1.18F;
+                    leftArm.xRot = -1.08F;
+                    rightArm.yRot = -0.08F;
+                    leftArm.yRot = 0.08F;
                     head.xRot -= 0.04F;
                 }
                 case "recoil" -> {
-                    arms.xRot = -0.9F;
+                    rightArm.xRot = -1.05F;
+                    leftArm.xRot = -0.85F;
                     head.xRot += 0.08F;
                 }
                 case "think" -> {
+                    rightArm.xRot = -0.52F;
+                    rightArm.yRot = -0.18F;
                     head.xRot += 0.12F;
                     head.yRot -= 0.16F;
-                    arms.xRot = -0.12F;
                 }
                 case "angry" -> {
                     head.xRot -= 0.12F;
-                    arms.xRot = -0.48F;
-                    arms.yRot = 0.18F;
+                    rightArm.xRot = -0.28F;
+                    leftArm.xRot = -0.28F;
                 }
                 case "sad" -> {
                     head.xRot += 0.22F;
-                    arms.xRot = 0.08F;
+                    rightArm.xRot = 0.12F;
+                    leftArm.xRot = 0.12F;
                 }
                 case "laugh" -> {
-                    head.xRot = (float) Math.sin(ageInTicks * 0.38F) * 0.12F;
-                    arms.xRot = -0.24F;
+                    head.xRot += (float) Math.sin(ageInTicks * 0.38F) * 0.12F;
+                    rightArm.xRot = -0.28F;
+                    leftArm.xRot = -0.24F;
                 }
-                case "nod" -> {
-                    head.xRot += (float) Math.sin(ageInTicks * 0.42F) * 0.12F;
-                }
+                case "nod" -> head.xRot += (float) Math.sin(ageInTicks * 0.42F) * 0.12F;
                 case "shrug" -> {
-                    arms.xRot = -0.28F;
-                    arms.yRot = 0.22F;
+                    rightArm.xRot = -0.55F;
+                    leftArm.xRot = -0.55F;
+                    rightArm.zRot = -0.18F;
+                    leftArm.zRot = 0.18F;
                     head.yRot += 0.12F;
                 }
                 case "hands_up" -> {
-                    arms.xRot = -1.35F;
-                    arms.yRot = 0.0F;
+                    rightArm.xRot = -1.72F;
+                    leftArm.xRot = -1.72F;
                 }
                 default -> { }
             }
+
             boolean defaultModelVisible = entity.getVanillaAppearance().isBlank();
             root().getAllParts().forEach(part -> part.visible = defaultModelVisible);
         }
@@ -108,7 +116,7 @@ public class StudioNpcRenderer extends MobRenderer<StudioNpcEntity, StudioNpcRen
 
     /** Renders a non-spawned client-side proxy through Minecraft's own renderer for the chosen mob. */
     private static final class VanillaMobDisguiseLayer
-            extends RenderLayer<StudioNpcEntity, CinematicVillagerModel> {
+            extends RenderLayer<StudioNpcEntity, CinematicPlayerModel> {
         private record CachedProxy(ResourceLocation typeId, Entity entity) { }
         private final Map<Integer, CachedProxy> proxies = new HashMap<>();
 
