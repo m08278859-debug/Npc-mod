@@ -25,16 +25,19 @@ public record NpcTradeOffer(ItemStack paymentOne, ItemStack paymentTwo, ItemStac
             if (offers.size() >= 30) break;
             String[] sides = line.trim().split(">", 2);
             if (sides.length != 2) continue;
-            ItemStack payment = parseStack(sides[0]);
+            String[] payments = sides[0].trim().split("\\+", 2);
+            ItemStack paymentOne = parseStack(payments[0]);
+            ItemStack paymentTwo = payments.length > 1 ? parseStack(payments[1]) : ItemStack.EMPTY;
             ItemStack result = parseStack(sides[1]);
-            if (!payment.isEmpty() && !result.isEmpty()) {
-                offers.add(new NpcTradeOffer(payment, ItemStack.EMPTY, result));
+            if (!paymentOne.isEmpty() && !result.isEmpty()
+                    && (payments.length == 1 || !paymentTwo.isEmpty())) {
+                offers.add(new NpcTradeOffer(paymentOne, paymentTwo, result));
             }
         }
         return offers;
     }
 
-    private static ItemStack parseStack(String specification) {
+    public static ItemStack parseStack(String specification) {
         if (specification == null) return ItemStack.EMPTY;
         int separator = specification.lastIndexOf('*');
         if (separator <= 0 || separator == specification.length() - 1) return ItemStack.EMPTY;
