@@ -33,7 +33,8 @@ public class NpcEditorScreen extends Screen {
     private EditBox roleBox;
     private EditBox taskBox;
     private EditBox dialogueBox;
-    private EditBox tradesBox;
+    private String tradesValue = "";
+    private Button tradeEditorButton;
     private EditBox scheduleBox;
     private EditBox scenarioBox;
     private EditBox textureBox;
@@ -56,6 +57,7 @@ public class NpcEditorScreen extends Screen {
     private NpcEditorScreen(StudioNpcEntity npc) {
         super(Component.literal("NEXOR NPC STUDIO — РЕДАКТОР ПЕРСОНАЖА"));
         this.npc = npc;
+        this.tradesValue = npc.getTradesText();
         this.vanillaAppearance = npc.getVanillaAppearance();
     }
 
@@ -72,7 +74,10 @@ public class NpcEditorScreen extends Screen {
         roleBox = field(left + 112, top + 99, 245, npc.getRole(), 32);
         taskBox = field(left + 112, top + 131, 392, npc.getTask(), 512);
         dialogueBox = field(left + 112, top + 163, 392, npc.getDialogue(), 1024);
-        tradesBox = field(left + 112, top + 195, 392, npc.getTradesText(), 8192);
+        tradeEditorButton = Button.builder(Component.literal("Открыть визуальную настройку сделок (до 30)"), button ->
+                        NpcTradeEditorScreen.open(npc, this, tradesValue, value -> tradesValue = value))
+                .bounds(left + 112, top + 195, 392, 20).build();
+        addRenderableWidget(tradeEditorButton);
         scheduleBox = field(left + 112, top + 83, 392, npc.getSchedule(), 128);
         scenarioBox = field(left + 112, top + 115, 392, npc.getScenario(), 2048);
         textureBox = field(left + 112, top + 72, 392, npc.getTexturePath(), 256);
@@ -157,7 +162,7 @@ public class NpcEditorScreen extends Screen {
         setVisible(roleBox, tab == Tab.BASIC);
         setVisible(taskBox, tab == Tab.BASIC);
         setVisible(dialogueBox, tab == Tab.BASIC);
-        setVisible(tradesBox, tab == Tab.BASIC);
+        setVisible(tradeEditorButton, tab == Tab.BASIC);
         setVisible(roleTypeButton, tab == Tab.BASIC);
 
         setVisible(textureBox, tab == Tab.APPEARANCE);
@@ -212,7 +217,7 @@ public class NpcEditorScreen extends Screen {
         NetworkHandler.CHANNEL.sendToServer(new SaveNpcDataPacket(
                 npc.getId(), nameBox.getValue(), taskBox.getValue(), scheduleBox.getValue(),
                 scenarioBox.getValue(), textureBox.getValue(), roleBox.getValue(),
-                dialogueBox.getValue(), tradesBox.getValue(), vanillaAppearance));
+                dialogueBox.getValue(), tradesValue, vanillaAppearance));
         onClose();
     }
 
@@ -230,8 +235,8 @@ public class NpcEditorScreen extends Screen {
             graphics.drawString(font, "Роль", left + 14, top + 104, 0xFFFFFF);
             graphics.drawString(font, "Поведение / задача", left + 14, top + 136, 0xFFFFFF);
             graphics.drawString(font, "Диалоги", left + 14, top + 168, 0xFFFFFF);
-            graphics.drawString(font, "Торговля (до 30 строк, формат: minecraft:iron_ingot*5 > minecraft:diamond*1;)", left + 14, top + 200, 0xFFFFFF);
-            graphics.drawString(font, "Сделки разделяй точкой с запятой или новой строкой.",
+            graphics.drawString(font, "Торговля — предметы и количество выбираются мышкой.", left + 14, top + 200, 0xFFFFFF);
+            graphics.drawString(font, "Коды предметов и команды вводить не нужно.",
                     left + 14, top + 238, 0xAFCBE5);
         } else if (tab == Tab.APPEARANCE) {
             graphics.drawString(font, "Скин / текстура", left + 14, top + 77, 0xFFFFFF);
