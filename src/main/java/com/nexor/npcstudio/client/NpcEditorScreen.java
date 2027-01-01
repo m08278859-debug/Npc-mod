@@ -235,7 +235,7 @@ public class NpcEditorScreen extends Screen {
             graphics.drawString(font, "Роль", left + 14, top + 104, 0xFFFFFF);
             graphics.drawString(font, "Поведение / задача", left + 14, top + 136, 0xFFFFFF);
             graphics.drawString(font, "Диалоги", left + 14, top + 168, 0xFFFFFF);
-            graphics.drawString(font, "Торговля — предметы и количество выбираются мышкой.", left + 14, top + 200, 0xFFFFFF);
+            graphics.drawString(font, "Торговля", left + 14, top + 200, 0xFFFFFF);
             graphics.drawString(font, "Коды предметов и команды вводить не нужно.",
                     left + 14, top + 238, 0xAFCBE5);
         } else if (tab == Tab.APPEARANCE) {
