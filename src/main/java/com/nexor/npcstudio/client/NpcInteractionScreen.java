@@ -17,6 +17,8 @@ import java.util.List;
 public class NpcInteractionScreen extends Screen {
     private final StudioNpcEntity npc;
     private List<String> offerLabels = List.of();
+    private int tradePage = 0;
+    private static final int OFFERS_PER_PAGE = 6;
 
     private NpcInteractionScreen(StudioNpcEntity npc) {
         super(Component.literal(npc.getDisplayNameText()));
@@ -33,13 +35,27 @@ public class NpcInteractionScreen extends Screen {
         int left = (width - 430) / 2;
         int top = (height - 300) / 2;
 
-        for (int i = 0; i < offerLabels.size() && i < 6; i++) {
-            final int offerIndex = i;
-            addRenderableWidget(Button.builder(Component.literal(offerLabels.get(i)),
+        int pageCount = Math.max(1, (offerLabels.size() + OFFERS_PER_PAGE - 1) / OFFERS_PER_PAGE);
+        tradePage = Math.max(0, Math.min(tradePage, pageCount - 1));
+        int start = tradePage * OFFERS_PER_PAGE;
+        for (int row = 0; row < OFFERS_PER_PAGE && start + row < offerLabels.size(); row++) {
+            final int offerIndex = start + row;
+            addRenderableWidget(Button.builder(Component.literal(offerLabels.get(offerIndex)),
                             button -> NetworkHandler.CHANNEL.sendToServer(
                                     new TradeNpcPacket(npc.getId(), offerIndex)))
-                    .bounds(left + 25, top + 150 + i * 24, 380, 20).build());
+                    .bounds(left + 25, top + 150 + row * 20, 380, 18).build());
         }
+        addRenderableWidget(Button.builder(Component.literal("←"), button -> {
+            tradePage = Math.max(0, tradePage - 1);
+            rebuildWidgets();
+        }).bounds(left + 25, top + 276, 45, 20).build());
+        addRenderableWidget(Button.builder(Component.literal((tradePage + 1) + " / " + pageCount),
+                        button -> {})
+                .bounds(left + 185, top + 276, 60, 20).build());
+        addRenderableWidget(Button.builder(Component.literal("→"), button -> {
+            tradePage = Math.min(pageCount - 1, tradePage + 1);
+            rebuildWidgets();
+        }).bounds(left + 360, top + 276, 45, 20).build());
         addRenderableWidget(Button.builder(Component.literal("Close"), button -> onClose())
                 .bounds(left + 155, top + 278, 120, 20).build());
     }
@@ -65,7 +81,7 @@ public class NpcInteractionScreen extends Screen {
             if (y > top + 132) break;
         }
 
-        graphics.drawString(font, offerLabels.isEmpty() ? "No trade offers." : "Trade — choose an offer:",
+        graphics.drawString(font, offerLabels.isEmpty() ? "No trade offers." : "Торговля — выбери предложение (" + offerLabels.size() + "):",
                 left + 25, top + 137, 0xA0D8A0);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
