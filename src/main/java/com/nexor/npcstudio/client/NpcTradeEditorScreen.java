@@ -215,7 +215,7 @@ public class NpcTradeEditorScreen extends Screen {
         graphics.drawString(font, "Выбери предмет в слоте и укажи количество рядом.",
                 left + 114, top + 260, 0xAFCBE5);
         graphics.drawString(font, "Страница " + (page + 1) + " / " + PAGE_COUNT
-                + " • всего 30 сделок", left + 118, top + 293, 0xAFCBE5);
+                + " • всего 30 сделок", left + 118, top + 309, 0xAFCBE5);
         super.render(graphics, mouseX, mouseY, partialTick);
         if (!hovered.isEmpty()) graphics.renderTooltip(font, hovered, mouseX, mouseY);
     }
