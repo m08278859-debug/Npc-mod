@@ -21,14 +21,14 @@ public record SaveNpcDataPacket(int entityId, String name, String task, String s
         b.writeUtf(p.texture, 256);
         b.writeUtf(p.role, 32);
         b.writeUtf(p.dialogue, 1024);
-        b.writeUtf(p.trades, 8192);
+        b.writeUtf(p.trades, 16384);
         b.writeUtf(p.vanillaAppearance, 128);
     }
 
     public static SaveNpcDataPacket decode(FriendlyByteBuf b) {
         return new SaveNpcDataPacket(b.readVarInt(), b.readUtf(48), b.readUtf(512),
                 b.readUtf(128), b.readUtf(2048), b.readUtf(256),
-                b.readUtf(32), b.readUtf(1024), b.readUtf(8192), b.readUtf(128));
+                b.readUtf(32), b.readUtf(1024), b.readUtf(16384), b.readUtf(128));
     }
 
     public static void handle(SaveNpcDataPacket p, Supplier<NetworkEvent.Context> supplier) {
