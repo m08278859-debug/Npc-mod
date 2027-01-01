@@ -49,9 +49,6 @@ public class NpcInteractionScreen extends Screen {
             tradePage = Math.max(0, tradePage - 1);
             rebuildWidgets();
         }).bounds(left + 25, top + 276, 45, 20).build());
-        addRenderableWidget(Button.builder(Component.literal((tradePage + 1) + " / " + pageCount),
-                        button -> {})
-                .bounds(left + 185, top + 276, 60, 20).build());
         addRenderableWidget(Button.builder(Component.literal("→"), button -> {
             tradePage = Math.min(pageCount - 1, tradePage + 1);
             rebuildWidgets();
@@ -81,7 +78,9 @@ public class NpcInteractionScreen extends Screen {
             if (y > top + 132) break;
         }
 
-        graphics.drawString(font, offerLabels.isEmpty() ? "No trade offers." : "Торговля — выбери предложение (" + offerLabels.size() + "):",
+        int pageCount = Math.max(1, (offerLabels.size() + OFFERS_PER_PAGE - 1) / OFFERS_PER_PAGE);
+        graphics.drawString(font, offerLabels.isEmpty() ? "No trade offers."
+                : "Торговля: " + offerLabels.size() + " | страница " + (tradePage + 1) + "/" + pageCount,
                 left + 25, top + 137, 0xA0D8A0);
         super.render(graphics, mouseX, mouseY, partialTick);
     }
