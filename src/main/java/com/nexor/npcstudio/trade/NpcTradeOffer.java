@@ -22,7 +22,7 @@ public record NpcTradeOffer(ItemStack paymentOne, ItemStack paymentTwo, ItemStac
         List<NpcTradeOffer> offers = new ArrayList<>();
         if (text == null || text.isBlank()) return offers;
         for (String line : text.split("[;\\n]")) {
-            if (offers.size() >= 8) break;
+            if (offers.size() >= 30) break;
             String[] sides = line.trim().split(">", 2);
             if (sides.length != 2) continue;
             ItemStack payment = parseStack(sides[0]);
