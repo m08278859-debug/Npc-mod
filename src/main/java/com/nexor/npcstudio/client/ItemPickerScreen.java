@@ -130,7 +130,7 @@ public class ItemPickerScreen extends Screen {
             }
         }
         graphics.drawString(font, "Предметов: " + filtered.size() + " • страница "
-                + (page + 1) + "/" + pages(), left + 12, top + 258, 0xAFCBE5);
+                + (page + 1) + "/" + pages(), left + 12, top + 271, 0xAFCBE5);
         super.render(graphics, mouseX, mouseY, partialTick);
         if (!hovered.isEmpty()) graphics.renderTooltip(font, hovered, mouseX, mouseY);
     }
